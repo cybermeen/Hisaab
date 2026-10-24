@@ -75,6 +75,17 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE $NEEDS_REVIEW ORDER BY occurredAt DESC")
     fun observeNeedingReview(): Flow<List<TransactionEntity>>
+
+    /** How many records the month holds, whatever their status, ignoring deleted and rejected ones. */
+    @Query(
+        "SELECT COUNT(*) FROM transactions WHERE occurredAt >= :start AND occurredAt < :end " +
+            "AND status NOT IN ('DELETED', 'REJECTED')"
+    )
+    fun observeVisibleCount(start: Long, end: Long): Flow<Int>
+
+    /** When the capture engine last saved something; null if it never has. */
+    @Query("SELECT MAX(createdAt) FROM transactions WHERE channel IN ('SMS', 'NOTIFICATION')")
+    fun observeLastCaptureAt(): Flow<Long?>
 }
 
 @Dao

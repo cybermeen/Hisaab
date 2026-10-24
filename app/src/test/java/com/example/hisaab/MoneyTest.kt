@@ -7,20 +7,22 @@ import org.junit.Test
 
 class MoneyTest {
     @Test
-    fun formatHidesZeroPaisa() {
-        assertEquals("Rs 18,420", Money.format(1_842_000))
-        assertEquals("Rs 0", Money.format(0))
-    }
-
-    @Test
-    fun formatShowsPaisa() {
+    fun formatAlwaysShowsPaisaByDefault() {
+        assertEquals("Rs 18,420.00", Money.format(1_842_000))
         assertEquals("Rs 1,250.50", Money.format(125_050))
+        assertEquals("Rs 0.00", Money.format(0))
         assertEquals("Rs 0.05", Money.format(5))
     }
 
     @Test
+    fun formatCanHideZeroPaisaButNeverRealPaisa() {
+        assertEquals("Rs 18,420", Money.format(1_842_000, showPaisa = false))
+        assertEquals("Rs 1,250.50", Money.format(125_050, showPaisa = false))
+    }
+
+    @Test
     fun formatNegative() {
-        assertEquals("-Rs 450", Money.format(-45_000))
+        assertEquals("-Rs 450.00", Money.format(-45_000))
     }
 
     @Test

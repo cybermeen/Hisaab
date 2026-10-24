@@ -38,9 +38,12 @@ abstract class HisaabDatabase : RoomDatabase() {
         /** The real database: encrypted on disk with SQLCipher (NFR3). */
         fun createEncrypted(context: Context): HisaabDatabase {
             System.loadLibrary("sqlcipher")
-            val passphrase = DatabaseKeyProvider(context).getOrCreatePassphrase()
+            val key = DatabaseKeyProvider(context).getOrCreatePassphrase()
+            // Our key is 32 random bytes, not a human password, so SQLCipher's slow password-stretching
+            // step (256,000 rounds on every open) adds nothing. The x'..' form hands it the raw key instead.
+            val rawKey = "x'${key.joinToString("") { "%02x".format(it) }}'".toByteArray()
             return Room.databaseBuilder(context, HisaabDatabase::class.java, FILE_NAME)
-                .openHelperFactory(SupportOpenHelperFactory(passphrase))
+                .openHelperFactory(SupportOpenHelperFactory(rawKey))
                 .build()
         }
 

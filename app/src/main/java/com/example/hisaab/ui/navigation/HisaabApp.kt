@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Insights
+import com.example.hisaab.ui.components.AppIcons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material3.Icon
@@ -26,6 +26,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.hisaab.ui.screens.home.HomeScreen
 
 /** The four tabs of the bottom bar, as drawn in the Figma. */
 enum class TopLevelDestination(
@@ -35,8 +36,15 @@ enum class TopLevelDestination(
 ) {
     Home("home", "Home", Icons.Outlined.Home),
     Transactions("transactions", "Transactions", Icons.Outlined.FormatListBulleted),
-    Insights("insights", "Insights", Icons.Outlined.Insights),
+    Insights("insights", "Insights", AppIcons.Insights),
     Settings("settings", "Settings", Icons.Outlined.Settings),
+}
+
+/** Screens that sit on top of the tabs. */
+object Routes {
+    const val ADD = "add"
+    const val REVIEW = "review"
+    const val CAPTURE_STATUS = "capture_status"
 }
 
 @Composable
@@ -79,9 +87,31 @@ fun HisaabApp() {
             startDestination = TopLevelDestination.Home.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            TopLevelDestination.entries.forEach { destination ->
+            composable(TopLevelDestination.Home.route) {
+                HomeScreen(
+                    onAddClick = { navController.navigate(Routes.ADD) },
+                    onReviewClick = { navController.navigate(Routes.REVIEW) },
+                    onViewAllClick = {
+                        navController.navigate(TopLevelDestination.Transactions.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onCaptureStatusClick = { navController.navigate(Routes.CAPTURE_STATUS) },
+                )
+            }
+            listOf(
+                TopLevelDestination.Transactions,
+                TopLevelDestination.Insights,
+                TopLevelDestination.Settings,
+            ).forEach { destination ->
                 composable(destination.route) { PlaceholderScreen(destination.label) }
             }
+            // Temporary stand-ins, replaced as each screen is built from the Figma.
+            composable(Routes.ADD) { PlaceholderScreen("Add cash expense") }
+            composable(Routes.REVIEW) { PlaceholderScreen("Needs review") }
+            composable(Routes.CAPTURE_STATUS) { PlaceholderScreen("Capture status") }
         }
     }
 }

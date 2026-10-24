@@ -6,12 +6,17 @@ import java.util.Locale
 
 /** Money helpers. Amounts are whole paisa (NFR6); floating point is never used. */
 object Money {
-    /** 125050 -> "Rs 1,250.50"; 1845000 -> "Rs 18,450" (paisa hidden when zero, as in the Figma). */
-    fun format(minor: Long): String {
+    /**
+     * 125050 -> "Rs 1,250.50"; 1842000 -> "Rs 18,420.00".
+     *
+     * Paisa are always shown so every amount in the app looks the same. With [showPaisa] off, whole-rupee
+     * amounts drop the ".00" ("Rs 18,420"), but an amount that has paisa never hides them.
+     */
+    fun format(minor: Long, showPaisa: Boolean = true): String {
         val absolute = Math.abs(minor)
         val rupees = NumberFormat.getIntegerInstance(Locale.US).format(absolute / 100)
         val paisa = absolute % 100
-        val text = if (paisa == 0L) "Rs $rupees" else "Rs $rupees.${paisa.toString().padStart(2, '0')}"
+        val text = if (showPaisa || paisa != 0L) "Rs $rupees.${paisa.toString().padStart(2, '0')}" else "Rs $rupees"
         return if (minor < 0) "-$text" else text
     }
 

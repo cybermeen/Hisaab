@@ -43,8 +43,11 @@ object DemoData {
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
-            // Early in the month there are fewer days to go back; keep everything inside the month.
-            return maxOf(c.timeInMillis, month.start + hour * 3_600_000L + minute * 60_000L)
+            // A time later today has not happened yet, so use the same time yesterday.
+            if (c.timeInMillis > now) c.add(Calendar.DAY_OF_MONTH, -1)
+            // Early in the month there are fewer days to go back; keep everything inside the month,
+            // and never in the future.
+            return minOf(maxOf(c.timeInMillis, month.start + hour * 3_600_000L + minute * 60_000L), now - 60_000L)
         }
 
         fun txn(
