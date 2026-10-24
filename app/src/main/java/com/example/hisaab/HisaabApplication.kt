@@ -2,29 +2,36 @@ package com.example.hisaab
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import com.example.hisaab.data.capture.CaptureEngine
+import com.example.hisaab.data.capture.CaptureMonitor
+import com.example.hisaab.data.capture.CaptureProcessor
+import com.example.hisaab.data.categorize.RuleBasedCategorizer
 import com.example.hisaab.data.db.HisaabDatabase
-import com.example.hisaab.data.seed.DemoData
+import com.example.hisaab.data.repo.TransactionRepository
 import com.example.hisaab.data.settings.AppSettings
+import com.example.hisaab.ui.UndoController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
+/** Holds the app's long-lived pieces. Everything is created on first use. */
 class HisaabApplication : Application() {
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    /** Opened on first use. Creating it generates the encryption key, so keep it off the main thread. */
-    val database: HisaabDatabase by lazy { HisaabDatabase.createEncrypted(this) }
-
-    val settings: AppSettings by lazy { AppSettings(this) }
 
     val isDebugBuild: Boolean
         get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
-    override fun onCreate() {
-        super.onCreate()
-        if (isDebugBuild) {
-            applicationScope.launch { DemoData.seedIfEmpty(database) }
-        }
+    /** Opened on first use. Creating it generates the encryption key, so keep it off the main thread. */
+    val database: HisaabDatabase by lazy { HisaabDatabase.createEncrypted(this, allowDestructiveMigration = isDebugBuild) }
+
+    val settings: AppSettings by lazy { AppSettings(this) }
+    val repository: TransactionRepository by lazy { TransactionRepository(database) }
+    val undo: UndoController by lazy { UndoController(applicationScope, repository) }
+
+    private val categorizer by lazy { RuleBasedCategorizer(repository::findRuleCategory) }
+    private val captureProcessor by lazy {
+        CaptureProcessor(database, repository, categorizer, isCapturePaused = { settings.capturePaused.value })
     }
+    val captureEngine: CaptureEngine by lazy { CaptureEngine(this, database, captureProcessor, settings, applicationScope) }
+    val captureMonitor: CaptureMonitor by lazy { CaptureMonitor(this, database, settings) }
 }

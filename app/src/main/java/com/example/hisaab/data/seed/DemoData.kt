@@ -5,6 +5,7 @@ import com.example.hisaab.data.model.BudgetEntity
 import com.example.hisaab.data.model.Categories
 import com.example.hisaab.data.model.Channel
 import com.example.hisaab.data.model.Direction
+import com.example.hisaab.data.model.ReviewReason
 import com.example.hisaab.data.model.SourceEntity
 import com.example.hisaab.data.model.SourceType
 import com.example.hisaab.data.model.TransactionEntity
@@ -15,8 +16,8 @@ import java.util.UUID
 
 /**
  * Sample data that reproduces the Figma home screen (Rs 18,420 spent of Rs 25,000, three items
- * needing review worth Rs 2,400). Only inserted into debug builds, and only when the
- * database is empty. Real capture replaces this later.
+ * needing review worth Rs 2,400) plus two earlier months for Insights. Debug builds load it from
+ * Settings, and only when the database is empty.
  */
 object DemoData {
     suspend fun seedIfEmpty(db: HisaabDatabase, now: Long = System.currentTimeMillis()) {
@@ -32,7 +33,16 @@ object DemoData {
         )
 
         val month = Months.containing(now)
-        db.budgetDao().upsert(BudgetEntity(month.key, BudgetEntity.OVERALL, 2_500_000))
+        db.budgetDao().upsertAll(
+            listOf(
+                BudgetEntity(month.key, BudgetEntity.OVERALL, 2_500_000),
+                BudgetEntity(month.key, Categories.FOOD, 800_000),
+                BudgetEntity(month.key, Categories.TRANSPORT, 400_000),
+                BudgetEntity(month.key, Categories.BILLS, 500_000),
+                BudgetEntity(month.key, Categories.SHOPPING, 300_000),
+                BudgetEntity(month.key, Categories.MOBILE, 100_000),
+            )
+        )
 
         fun at(daysAgo: Int, hour: Int, minute: Int): Long {
             val c = Calendar.getInstance().apply {
@@ -50,6 +60,17 @@ object DemoData {
             return minOf(maxOf(c.timeInMillis, month.start + hour * 3_600_000L + minute * 60_000L), now - 60_000L)
         }
 
+        fun inMonthsAgo(monthsAgo: Int, day: Int, hour: Int = 14): Long = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, -monthsAgo)
+            set(Calendar.DAY_OF_MONTH, day.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)))
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
         fun txn(
             merchant: String,
             rupees: Long,
@@ -58,8 +79,9 @@ object DemoData {
             time: Long,
             status: TxnStatus = TxnStatus.CONFIRMED,
             confidence: Float? = 0.97f,
+            reason: ReviewReason? = null,
         ) = TransactionEntity(
-            txnId = UUID.randomUUID().toString(),
+            txnId = "txn_" + UUID.randomUUID().toString().substring(0, 6),
             amountMinor = rupees * 100,
             direction = Direction.DEBIT,
             occurredAt = time,
@@ -73,6 +95,7 @@ object DemoData {
             },
             status = status,
             confidence = if (sourceId == "cash") null else confidence,
+            reviewReason = reason,
             createdAt = time,
             updatedAt = time,
         )
@@ -99,12 +122,26 @@ object DemoData {
                 txn("Jazz", 900, Categories.MOBILE, "nayapay", at(0, 9, 40)),
                 // Other: 3,520
                 txn("Clinix Pharmacy", 1200, Categories.OTHER, "hbl", at(3, 16, 20)),
-                txn("Gift", 1500, Categories.OTHER, "cash", at(8, 19, 0)),
-                txn("Stationery", 820, Categories.OTHER, "cash", at(9, 12, 10)),
+                txn("Netflix", 1200, Categories.OTHER, "hbl", at(8, 9, 0)),
+                txn("Stationery", 1120, Categories.OTHER, "cash", at(9, 12, 10)),
                 // Needs review: 2,400 total, kept out of every total
-                txn("Daraz", 1200, null, "hbl", at(1, 22, 30), TxnStatus.UNCLEAR, 0.55f),
-                txn("ATM withdrawal", 800, Categories.OTHER, "hbl", at(2, 12, 0), TxnStatus.UNCLEAR, 0.6f),
-                txn("Wallet payment", 400, null, "nayapay", at(2, 18, 45), TxnStatus.UNCLEAR, 0.5f),
+                txn("Daraz", 1200, null, "hbl", at(1, 22, 30), TxnStatus.UNCLEAR, 0.55f, ReviewReason.CATEGORY_UNCLEAR),
+                txn("ATM withdrawal", 800, Categories.OTHER, "hbl", at(2, 12, 0), TxnStatus.UNCLEAR, 0.6f, ReviewReason.CASH_WITHDRAWAL),
+                txn("Wallet payment", 400, null, "nayapay", at(2, 18, 45), TxnStatus.UNCLEAR, 0.5f, ReviewReason.MERCHANT_MISSING),
+                // Last month, for Insights comparisons: Food 4,430 in the first 18 days
+                txn("Imtiaz", 1500, Categories.FOOD, "hbl", inMonthsAgo(1, 2)),
+                txn("Savour Foods", 1180, Categories.FOOD, "hbl", inMonthsAgo(1, 6)),
+                txn("Kababjees", 900, Categories.FOOD, "sadapay", inMonthsAgo(1, 10)),
+                txn("Cafe Aylanto", 850, Categories.FOOD, "hbl", inMonthsAgo(1, 15)),
+                txn("Careem", 800, Categories.TRANSPORT, "sadapay", inMonthsAgo(1, 3)),
+                txn("Uber", 700, Categories.TRANSPORT, "hbl", inMonthsAgo(1, 11)),
+                txn("Petrol", 1500, Categories.TRANSPORT, "cash", inMonthsAgo(1, 20)),
+                txn("K-Electric", 2600, Categories.BILLS, "hbl", inMonthsAgo(1, 5)),
+                txn("Netflix", 1200, Categories.OTHER, "hbl", inMonthsAgo(1, 8, 9)),
+                // Two months ago
+                txn("Netflix", 1200, Categories.OTHER, "hbl", inMonthsAgo(2, 8, 9)),
+                txn("Imtiaz", 2100, Categories.FOOD, "hbl", inMonthsAgo(2, 9)),
+                txn("K-Electric", 2400, Categories.BILLS, "hbl", inMonthsAgo(2, 5)),
             )
         )
     }

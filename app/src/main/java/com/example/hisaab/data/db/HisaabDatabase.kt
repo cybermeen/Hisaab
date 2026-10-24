@@ -22,7 +22,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         CaptureEventEntity::class,
         SourceEntity::class,
     ],
-    version = 1,
+    version = 2,
 )
 abstract class HisaabDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
@@ -36,7 +36,7 @@ abstract class HisaabDatabase : RoomDatabase() {
         private const val FILE_NAME = "hisaab.db"
 
         /** The real database: encrypted on disk with SQLCipher (NFR3). */
-        fun createEncrypted(context: Context): HisaabDatabase {
+        fun createEncrypted(context: Context, allowDestructiveMigration: Boolean = false): HisaabDatabase {
             System.loadLibrary("sqlcipher")
             val key = DatabaseKeyProvider(context).getOrCreatePassphrase()
             // Our key is 32 random bytes, not a human password, so SQLCipher's slow password-stretching
@@ -44,6 +44,9 @@ abstract class HisaabDatabase : RoomDatabase() {
             val rawKey = "x'${key.joinToString("") { "%02x".format(it) }}'".toByteArray()
             return Room.databaseBuilder(context, HisaabDatabase::class.java, FILE_NAME)
                 .openHelperFactory(SupportOpenHelperFactory(rawKey))
+                // Before the first release the schema still changes. Debug builds may wipe their demo data
+                // instead of migrating; release builds never do and need a real migration for every change.
+                .apply { if (allowDestructiveMigration) fallbackToDestructiveMigration(dropAllTables = true) }
                 .build()
         }
 

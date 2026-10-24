@@ -31,8 +31,12 @@ data class TransactionEntity(
     val confidence: Float? = null,
     val isTransfer: Boolean = false,
     val note: String = "",
+    /** Set while the record waits in the Review inbox. */
+    val reviewReason: ReviewReason? = null,
     /** Links suspected duplicates / clashes together (FR7). */
     val groupId: String? = null,
+    /** True once the user said two records are separate payments; clash detection skips them (7.2 case 5). */
+    val clashSuppressed: Boolean = false,
     /** Set on a merged record: the record that survived (FR8). Never hard-deleted. */
     val mergedIntoTxnId: String? = null,
     val dedupeKey: String? = null,
@@ -51,7 +55,7 @@ data class AuditLogEntity(
     val changedAt: Long,
 )
 
-/** "Always categorise KEENU as Food" (FR12). [merchantKey] is the lowercase merchant. */
+/** "Always categorise KEENU as Food" (FR12). [merchantKey] is the normalised merchant prefix. */
 @Entity(tableName = "category_rules", indices = [Index(value = ["merchantKey"], unique = true)])
 data class CategoryRuleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -83,6 +87,8 @@ data class CaptureEventEntity(
     val sourceId: String,
     val outcome: CaptureOutcome,
     val detail: String = "",
+    /** For unreadable messages: true once the user has seen or dismissed the prompt. */
+    val acknowledged: Boolean = false,
 )
 
 /** A bank or wallet the user picked during onboarding (S2). */

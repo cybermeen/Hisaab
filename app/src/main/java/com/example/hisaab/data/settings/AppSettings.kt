@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Small user preferences. Display only: nothing here changes how data is stored. */
+/** Small user preferences. Display and switches only: nothing here changes how money is stored. */
 class AppSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("hisaab_settings", Context.MODE_PRIVATE)
 
@@ -19,7 +19,51 @@ class AppSettings(context: Context) {
         _showPaisa.value = show
     }
 
+    private val _onboardingComplete = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING, false))
+    val onboardingComplete: StateFlow<Boolean> = _onboardingComplete.asStateFlow()
+
+    fun setOnboardingComplete(done: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING, done).apply()
+        _onboardingComplete.value = done
+    }
+
+    private val _capturePaused = MutableStateFlow(prefs.getBoolean(KEY_PAUSED, false))
+
+    /** The Privacy Centre "Pause capture" switch (FR17). While on, no message is read. */
+    val capturePaused: StateFlow<Boolean> = _capturePaused.asStateFlow()
+
+    fun setCapturePaused(paused: Boolean) {
+        prefs.edit().putBoolean(KEY_PAUSED, paused).apply()
+        _capturePaused.value = paused
+    }
+
+    private val _appLock = MutableStateFlow(prefs.getBoolean(KEY_APP_LOCK, false))
+    val appLockEnabled: StateFlow<Boolean> = _appLock.asStateFlow()
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_LOCK, enabled).apply()
+        _appLock.value = enabled
+    }
+
+    /** When the inbox was last read for messages that arrived while the app was not running (NFR5). */
+    var lastCatchUpAt: Long
+        get() = prefs.getLong(KEY_CATCH_UP, 0L)
+        set(value) = prefs.edit().putLong(KEY_CATCH_UP, value).apply()
+
+    /** Wipes every preference. Used by "Delete all data". */
+    fun resetAll() {
+        prefs.edit().clear().apply()
+        _showPaisa.value = true
+        _onboardingComplete.value = false
+        _capturePaused.value = false
+        _appLock.value = false
+    }
+
     private companion object {
         const val KEY_SHOW_PAISA = "show_paisa"
+        const val KEY_ONBOARDING = "onboarding_complete"
+        const val KEY_PAUSED = "capture_paused"
+        const val KEY_APP_LOCK = "app_lock"
+        const val KEY_CATCH_UP = "last_catch_up"
     }
 }
