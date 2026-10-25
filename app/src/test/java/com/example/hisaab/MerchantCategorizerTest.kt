@@ -20,7 +20,10 @@ class MerchantCategorizerTest {
         assertEquals("Food", category("Xander's"))
         assertEquals("Bills", category("K-Electric"))
         assertEquals("Shopping", category("KHAADI OUTLET"))
-        assertEquals("Mobile", category("Jazz"))
+        assertEquals("Bills", category("Jazz"))
+        assertEquals("Subscriptions", category("Netflix"))
+        assertEquals("Subscriptions", category("CLAUDE.AI SUBSCRIPTION"))
+        assertEquals("Entertainment", category("Cinepax"))
     }
 
     @Test
@@ -33,7 +36,7 @@ class MerchantCategorizerTest {
     @Test
     fun genericKeywordsAreAnnouncedAsGuesses() {
         val result = runBlocking { categorizer().categorize("Clinix Pharmacy") }
-        assertEquals("Other", result?.category)
+        assertEquals("Healthcare", result?.category)
         assertEquals(CategorySource.KEYWORD, result?.source)
     }
 

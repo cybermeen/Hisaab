@@ -4,8 +4,6 @@ import androidx.compose.ui.graphics.Color
 
 // Palette sampled from the Figma screens (HCI.png).
 val Teal = Color(0xFF087F78)
-val TealDeep = Color(0xFF096570)
-val TealLight = Color(0xFF2D9797)
 val TealTint = Color(0xFFDEF4F1)
 val TealMint = Color(0xFF95F9E4)
 

@@ -92,4 +92,27 @@ class MessageParserTest {
         assertTrue(MessageParser.parse("Rs 800 withdrawn at ATM Gulshan").isCashWithdrawal)
         assertTrue(MessageParser.parse("Rs 2,000 top up to your wallet successful").isTransferLike)
     }
+
+    @Test
+    fun labelledAmountIsRead() {
+        val r = MessageParser.parse("Txn alert: Amt: 450.00 debited at Daraz from your account")
+        assertEquals(MessageKind.TRANSACTION, r.kind)
+        assertEquals(45_000L, r.amountMinor)
+    }
+
+    @Test
+    fun unreadableMessageKeepsWhatWasUnderstood() {
+        // No Rs/PKR marker, so no amount in a known format, but one money-looking number and a merchant.
+        val r = MessageParser.parse("Card used for 1,250.00 at Imtiaz Super Market on 24-Oct.")
+        assertEquals(MessageKind.UNREADABLE, r.kind)
+        assertEquals(125_000L, r.amountMinor)
+        assertEquals("Imtiaz Super Market", r.merchant)
+    }
+
+    @Test
+    fun ambiguousNumbersAreNotGuessedAsTheAmount() {
+        val r = MessageParser.parse("Card used for 1,250.00 and 3,000.00 today")
+        assertEquals(MessageKind.UNREADABLE, r.kind)
+        assertNull(r.amountMinor)
+    }
 }

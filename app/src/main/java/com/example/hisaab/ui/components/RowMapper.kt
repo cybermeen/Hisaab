@@ -57,8 +57,5 @@ fun relativeTime(timeMillis: Long, now: Long = System.currentTimeMillis()): Stri
     }
 }
 
-/** "October 18, 2026 · 16:42" */
-fun fullDateTime(timeMillis: Long): String = SimpleDateFormat("MMMM d, yyyy · HH:mm", Locale.getDefault()).format(Date(timeMillis))
-
 /** "16 Oct 2026, 14:02" */
 fun detailDateTime(timeMillis: Long): String = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault()).format(Date(timeMillis))

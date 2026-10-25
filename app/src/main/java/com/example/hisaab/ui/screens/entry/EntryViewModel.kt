@@ -24,7 +24,11 @@ class EntryViewModel(
     private val app: HisaabApplication,
     private val editingId: String?,
     presetCategory: String?,
+    prefill: Prefill? = null,
 ) : ViewModel() {
+    /** What was understood from a message that could not be fully read (7.2 case 2). */
+    data class Prefill(val amountMinor: Long?, val merchant: String?, val at: Long?, val sourceId: String?)
+
     /** What the user typed, as plain digits with at most one point and two decimals ("450", "12.5"). */
     var amountText by mutableStateOf("")
         private set
@@ -49,16 +53,25 @@ class EntryViewModel(
         .map { list -> list.filter { it.enabled || it.type == SourceType.CASH }.ifEmpty { listOf(SourceEntity("cash", "Cash", SourceType.CASH, null)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), listOf(SourceEntity("cash", "Cash", SourceType.CASH, null)))
 
-    val recentCategories = app.database.transactionDao().observeRecentCategories()
-        .map { used -> (used.distinct() + Categories.all).distinct().take(Categories.all.size) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Categories.all)
-
     init {
+        if (prefill != null) {
+            prefill.amountMinor?.let { amountText = Money.toInput(it) }
+            prefill.merchant?.let { note = it }
+            prefill.at?.let { occurredAt = it }
+            prefill.sourceId?.let { sourceId = it }
+            // The same offline categoriser the capture engine uses, so a known merchant arrives with its category.
+            prefill.merchant?.let { merchant ->
+                viewModelScope.launch(Dispatchers.IO) {
+                    val guess = app.categorizer.categorize(merchant)?.category
+                    if (guess != null && category == null) withContext(Dispatchers.Main) { category = guess }
+                }
+            }
+        }
         if (editingId != null) viewModelScope.launch(Dispatchers.IO) {
             app.database.transactionDao().get(editingId)?.let { t ->
                 original = t
                 withContext(Dispatchers.Main) {
-                    amountText = Money.format(t.amountMinor).removePrefix("Rs ").replace(",", "").removeSuffix(".00")
+                    amountText = Money.toInput(t.amountMinor)
                     category = t.category
                     occurredAt = t.occurredAt
                     note = t.note

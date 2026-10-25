@@ -30,6 +30,8 @@ import com.example.hisaab.ui.components.PrimaryButton
 import com.example.hisaab.ui.components.ScreenColumn
 import com.example.hisaab.ui.theme.InkMuted
 import com.example.hisaab.ui.theme.RedText
+import com.example.hisaab.ui.components.monthLabel
+import com.example.hisaab.util.MonthRange
 import com.example.hisaab.util.Money
 import com.example.hisaab.util.Months
 import kotlinx.coroutines.Dispatchers
@@ -38,8 +40,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class BudgetViewModel(private val app: HisaabApplication) : ViewModel() {
-    private val month = Months.containing(System.currentTimeMillis())
+class BudgetViewModel(private val app: HisaabApplication, monthKey: String?) : ViewModel() {
+    val month = monthKey?.let(::parseMonth) ?: Months.containing(System.currentTimeMillis())
     val current = app.database.budgetDao().observeForMonth(month.key)
         .map { rows -> rows.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -61,15 +63,21 @@ class BudgetViewModel(private val app: HisaabApplication) : ViewModel() {
     }
 }
 
+/** "2026-10" -> that month, or null if the text is not a month key. */
+private fun parseMonth(key: String): MonthRange? {
+    val (year, month) = key.split('-').takeIf { it.size == 2 }?.map { it.toIntOrNull() ?: return null } ?: return null
+    return if (month in 1..12) Months.range(year, month - 1) else null
+}
+
 /** S18: one overall monthly budget. It is a guide, never a limit; nothing is blocked when it is passed. */
 @Composable
-fun BudgetScreen(onBack: () -> Unit, vm: BudgetViewModel = appViewModel { _, app -> BudgetViewModel(app) }) {
+fun BudgetScreen(monthKey: String?, onBack: () -> Unit, vm: BudgetViewModel = appViewModel { _, app -> BudgetViewModel(app, monthKey) }) {
     val current by vm.current.collectAsStateWithLifecycle()
     var text by remember { mutableStateOf("") }
     var filled by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     LaunchedEffect(current) {
-        if (!filled && current != null) { text = Money.format(current!!).removePrefix("Rs ").replace(",", "").removeSuffix(".00"); filled = true }
+        if (!filled && current != null) { text = Money.toInput(current!!); filled = true }
     }
     ScreenColumn {
         HisaabTopBar("Monthly budget", onBack)
@@ -95,7 +103,7 @@ fun BudgetScreen(onBack: () -> Unit, vm: BudgetViewModel = appViewModel { _, app
             Spacer(Modifier.height(8.dp))
             DangerButton("Remove budget", { vm.remove(onBack) }, soft = true)
         }
-        Text("Applies to ${java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())}.",
+        Text("Applies to ${monthLabel(vm.month)}.",
             style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 12.dp))
     }
 }

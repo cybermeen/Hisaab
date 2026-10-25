@@ -288,11 +288,3 @@ fun HisaabTextField(
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.titleMedium, modifier = modifier)
 }
-
-/** A full-screen box that centres its content, used for empty and loading states. */
-@Composable
-fun CenteredBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, content = content)
-    }
-}

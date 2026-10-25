@@ -9,7 +9,6 @@ import com.example.hisaab.data.model.AuditLogEntity
 import com.example.hisaab.data.model.BudgetEntity
 import com.example.hisaab.data.model.CaptureEventEntity
 import com.example.hisaab.data.model.CategoryRuleEntity
-import com.example.hisaab.data.model.Direction
 import com.example.hisaab.data.model.SourceEntity
 import com.example.hisaab.data.model.TransactionEntity
 import kotlinx.coroutines.flow.Flow
@@ -69,9 +68,6 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE occurredAt >= :start AND occurredAt < :end AND $VISIBLE ORDER BY occurredAt DESC")
     fun observeVisibleBetween(start: Long, end: Long): Flow<List<TransactionEntity>>
 
-    @Query("SELECT * FROM transactions WHERE occurredAt >= :start AND occurredAt < :end AND $VISIBLE ORDER BY occurredAt DESC")
-    suspend fun visibleBetween(start: Long, end: Long): List<TransactionEntity>
-
     @Query("SELECT COALESCE(SUM($SIGNED_AMOUNT), 0) FROM transactions WHERE $COUNTED AND occurredAt >= :start AND occurredAt < :end")
     fun observeSpent(start: Long, end: Long): Flow<Long>
 
@@ -116,9 +112,6 @@ interface TransactionDao {
     fun observeSourceCounts(start: Long, end: Long): Flow<List<SourceCount>>
 
     @Query("SELECT * FROM transactions WHERE groupId = :groupId AND status = 'POSSIBLE_DUPLICATE' ORDER BY occurredAt")
-    suspend fun getGroup(groupId: String): List<TransactionEntity>
-
-    @Query("SELECT * FROM transactions WHERE groupId = :groupId AND status = 'POSSIBLE_DUPLICATE' ORDER BY occurredAt")
     fun observeGroup(groupId: String): Flow<List<TransactionEntity>>
 
     /** Records of the same amount from a different source close in time: possible duplicates or transfer pairs. */
@@ -140,8 +133,6 @@ interface TransactionDao {
     @Query("SELECT category FROM transactions WHERE category IS NOT NULL ORDER BY occurredAt DESC LIMIT 40")
     fun observeRecentCategories(): Flow<List<String>>
 
-    @Query("SELECT * FROM transactions WHERE direction = :direction AND status = 'CONFIRMED' AND occurredAt >= :since ORDER BY occurredAt")
-    suspend fun confirmedSince(direction: Direction, since: Long): List<TransactionEntity>
 }
 
 @Dao
@@ -160,9 +151,6 @@ interface AuditLogDao {
 interface CategoryRuleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(rule: CategoryRuleEntity): Long
-
-    @Query("SELECT * FROM category_rules WHERE merchantKey = :merchantKey LIMIT 1")
-    suspend fun findFor(merchantKey: String): CategoryRuleEntity?
 
     @Query("SELECT * FROM category_rules ORDER BY LENGTH(merchantKey) DESC")
     suspend fun getAll(): List<CategoryRuleEntity>
@@ -188,8 +176,6 @@ interface BudgetDao {
     @Query("SELECT * FROM budgets WHERE month = :month")
     fun observeForMonth(month: String): Flow<List<BudgetEntity>>
 
-    @Query("SELECT * FROM budgets WHERE month = :month")
-    suspend fun forMonth(month: String): List<BudgetEntity>
 }
 
 @Dao

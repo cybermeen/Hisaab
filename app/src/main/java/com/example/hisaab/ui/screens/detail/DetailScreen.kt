@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,12 +22,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +66,7 @@ import com.example.hisaab.ui.theme.InkMuted
 import com.example.hisaab.ui.theme.PanelBlue
 import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.util.Money
+import kotlinx.coroutines.launch
 
 /** S10 and S16: one transaction in full, with every field the user may correct. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -141,9 +148,18 @@ fun DetailScreen(
             }
             HorizontalDivider(color = PanelBlue)
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("This is a transfer", style = MaterialTheme.typography.bodyMedium)
-                    Text("Moving your own money. Not counted as spending.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                Text("This is a transfer", style = MaterialTheme.typography.bodyMedium)
+                val tooltip = rememberTooltipState()
+                val scope = rememberCoroutineScope()
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                    tooltip = { PlainTooltip { Text("Moving your own money. Not counted as spending.") } },
+                    state = tooltip,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    IconButton(onClick = { scope.launch { tooltip.show() } }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.Info, contentDescription = "What is a transfer?", tint = InkMuted, modifier = Modifier.size(20.dp))
+                    }
                 }
                 HisaabSwitch(txn.isTransfer, vm::setTransfer, "Mark as transfer")
             }

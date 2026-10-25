@@ -181,7 +181,7 @@ fun SettingsScreen(
         SectionTitle("Preferences")
         Spacer(Modifier.height(8.dp))
         Card {
-            SwitchRow(Icons.Outlined.Pin, "Always show paisa", "Show Rs 1,250.00 instead of Rs 1,250 so amounts always look alike.", showPaisa, vm::setShowPaisa)
+            SwitchRow(Icons.Outlined.Pin, "Show paisa", "Show Rs 1,250.00 instead of Rs 1,250.", showPaisa, vm::setShowPaisa)
             HorizontalDivider(color = PanelBlue)
             SwitchRow(Icons.Outlined.CheckCircle, "App lock", "Ask for your fingerprint, face or screen lock when Hisaab opens.", appLock, vm::setAppLock)
         }

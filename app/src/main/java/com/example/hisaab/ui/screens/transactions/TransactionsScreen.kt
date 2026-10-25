@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import com.example.hisaab.ui.appViewModel
 import com.example.hisaab.ui.components.Card
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.components.HisaabTopBar
+import com.example.hisaab.ui.components.MonthPickerButton
 import com.example.hisaab.ui.components.TransactionRow
 import com.example.hisaab.ui.components.formatMoney
 import com.example.hisaab.ui.theme.InkMuted
@@ -60,12 +62,16 @@ fun TransactionsScreen(
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val f = state.filters
 
+    var query by rememberSaveable { mutableStateOf(f.query) }
+
     Column(Modifier.fillMaxSize()) {
         HisaabTopBar("Transactions", null)
         Column(Modifier.padding(horizontal = 16.dp)) {
+            // Typing lives here, not in the view model: the filtered list arrives a moment later and would
+            // otherwise reset the cursor to the start after each letter.
             HisaabTextField(
-                value = f.query,
-                onValueChange = vm::setQuery,
+                value = query,
+                onValueChange = { query = it; vm.setQuery(it) },
                 placeholder = "Search transactions",
                 leading = Icons.Outlined.Search,
                 modifier = Modifier.fillMaxWidth(),
@@ -87,7 +93,7 @@ fun TransactionsScreen(
             }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterDropdown(state.monthLabel.substringBefore(' ').take(3) + " " + state.monthLabel.substringAfter(' ', ""), state.months.map { it.second }, Modifier.weight(1f)) { vm.setMonth(state.months[it].first) }
+            MonthPickerButton(f.month, vm::setMonth, Modifier.weight(1.4f))
             FilterDropdown(
                 label = f.sourceId?.let { id -> state.sources.firstOrNull { it.id == id }?.displayName } ?: "All sources",
                 options = listOf("All sources") + state.sources.map { it.displayName },
@@ -120,7 +126,7 @@ fun TransactionsScreen(
                         Empty("No transactions in ${state.monthLabel}", "Captured payments and cash you add will appear here.", "Add a cash expense", onAddClick)
                     }
                     state.noMatches -> item {
-                        Empty("Nothing matches", "Try a different word or clear the filters.", "Clear filters", vm::clearFilters)
+                        Empty("Nothing matches", "Try a different word or clear the filters.", "Clear filters") { query = ""; vm.clearFilters() }
                     }
                     else -> state.groups.forEach { group ->
                         item(key = "h" + group.label) {

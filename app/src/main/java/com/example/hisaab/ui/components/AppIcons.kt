@@ -42,14 +42,12 @@ object AppIcons {
     /** Bars with a rising trend line, used for Insights. */
     val Insights: ImageVector by lazy {
         ImageVector.Builder("Insights", 24.dp, 24.dp, 24f, 24f).apply {
-            outline { moveTo(6f, 20f); verticalLineTo(14f) }
-            outline { moveTo(10.5f, 20f); verticalLineTo(11f) }
-            outline { moveTo(15f, 20f); verticalLineTo(13f) }
-            outline { moveTo(19.5f, 20f); verticalLineTo(9f) }
-            outline {
-                moveTo(4f, 10f); lineTo(9f, 6.5f); lineTo(13f, 8.5f); lineTo(20f, 3.5f)
-            }
-            outline { moveTo(15.5f, 3.5f); horizontalLineTo(20f); verticalLineTo(8f) }
+            outline { moveTo(6f, 20f); verticalLineTo(15f) }
+            outline { moveTo(10.5f, 20f); verticalLineTo(12.5f) }
+            outline { moveTo(15f, 20f); verticalLineTo(14f) }
+            outline { moveTo(19.5f, 20f); verticalLineTo(12f) }
+            outline { moveTo(4f, 10f); lineTo(8.5f, 6.5f); lineTo(12.5f, 8.5f); lineTo(18.5f, 4f) }
+            outline { moveTo(14.5f, 4f); horizontalLineTo(18.5f); verticalLineTo(8f) }
         }.build()
     }
 

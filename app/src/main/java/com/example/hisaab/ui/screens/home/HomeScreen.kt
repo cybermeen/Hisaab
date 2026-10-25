@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,12 +21,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +32,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,12 +57,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.hisaab.data.capture.CaptureStatus
 import com.example.hisaab.ui.appViewModel
 import com.example.hisaab.ui.components.AppIcons
 import com.example.hisaab.ui.components.CaptureStatusChip
 import com.example.hisaab.ui.components.PrimaryButton
 import com.example.hisaab.ui.components.ScreenPadding
+import com.example.hisaab.ui.components.MonthPickerButton
 import com.example.hisaab.ui.components.TransactionRow
 import com.example.hisaab.ui.components.captureStatusText
 import com.example.hisaab.ui.components.categoryStyle
@@ -93,6 +88,8 @@ fun HomeScreen(
     onCaptureStatusClick: () -> Unit,
     onTransactionClick: (String) -> Unit,
     onBudgetClick: () -> Unit,
+    onTotalClick: () -> Unit,
+    onAddUnreadable: (UnreadableInfo) -> Unit,
     viewModel: HomeViewModel = appViewModel { _, app -> HomeViewModel(app) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -114,9 +111,9 @@ fun HomeScreen(
                     captureStatusText(state.captureStatus, state.lastCaptureAt.takeIf { state.hasAnyTransactions }),
                     onClick = onCaptureStatusClick,
                 )
-                state.unreadableFrom?.let {
+                state.unreadable?.let { info ->
                     Spacer(Modifier.height(12.dp))
-                    UnreadablePrompt(it, onAdd = { viewModel.dismissUnreadable(); showAdd = true }, onDismiss = viewModel::dismissUnreadable)
+                    UnreadablePrompt(info, onAdd = { viewModel.dismissUnreadable(); onAddUnreadable(info) }, onDismiss = viewModel::dismissUnreadable)
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -128,13 +125,13 @@ fun HomeScreen(
             } else if (showEmpty) {
                 EmptyHome(onAddClick = { showAdd = true }, onCaptureStatusClick = onCaptureStatusClick)
             } else {
-                TotalCard(state, onBudgetClick)
+                TotalCard(state, onBudgetClick, onTotalClick)
                 if (state.excluded.count > 0) {
                     Spacer(Modifier.height(12.dp))
                     ReviewBanner(state, onClick = onReviewClick)
                 }
                 Spacer(Modifier.height(20.dp))
-                CategorySection(state)
+                CategorySection(state, onSeeAll = onTotalClick)
                 Spacer(Modifier.height(20.dp))
                 RecentSection(state, onViewAllClick, onTransactionClick)
                 Spacer(Modifier.height(96.dp)) // room for the floating button
@@ -165,7 +162,6 @@ fun HomeScreen(
 
 @Composable
 private fun Header(state: HomeUiState, onMonthSelected: (MonthRange) -> Unit) {
-    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -176,42 +172,22 @@ private fun Header(state: HomeUiState, onMonthSelected: (MonthRange) -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text("Hisaab", style = MaterialTheme.typography.headlineMedium, color = Teal)
         Spacer(Modifier.weight(1f))
-        if (!state.loading) Box {
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button) { menuOpen = true }
-                    .semantics { contentDescription = "Month: ${state.monthLabel}. Tap to change." },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(state.monthLabel, style = MaterialTheme.typography.labelLarge)
-                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
-            }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                state.monthOptions.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.label) },
-                        onClick = {
-                            menuOpen = false
-                            onMonthSelected(option.range)
-                        },
-                    )
-                }
-            }
-        }
+        if (!state.loading) MonthPickerButton(state.month, onMonthSelected)
     }
 }
 
 /** A one-time prompt after a message from a selected source could not be understood (7.2 case 2). */
 @Composable
-private fun UnreadablePrompt(sourceName: String, onAdd: () -> Unit, onDismiss: () -> Unit) {
+private fun UnreadablePrompt(info: UnreadableInfo, onAdd: () -> Unit, onDismiss: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AmberTint).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Outlined.WarningAmber, null, tint = Amber)
-            Text("A message from $sourceName could not be read. Add it manually?", style = MaterialTheme.typography.bodyMedium, color = Amber)
+            val found = listOfNotNull(info.amountMinor?.let { formatMoney(it) }, info.merchant).joinToString(" at ")
+            Text(
+                "A message from ${info.sourceName} could not be read." + if (found.isNotEmpty()) " We found $found. Add it manually?" else " Add it manually?", style = MaterialTheme.typography.bodyMedium, color = Amber)
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dismiss", color = Amber) }
@@ -221,7 +197,7 @@ private fun UnreadablePrompt(sourceName: String, onAdd: () -> Unit, onDismiss: (
 }
 
 @Composable
-private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit) {
+private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit, onClick: () -> Unit) {
     val spent = formatMoney(state.spentMinor)
     val budget = state.budgetMinor
     val description = buildString {
@@ -235,6 +211,7 @@ private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit) {
             .shadow(12.dp, shape, ambientColor = CardDark, spotColor = CardDark)
             .clip(shape)
             .glossyTealBackground()
+            .clickable(role = Role.Button, onClickLabel = "Open insights", onClick = onClick)
             .padding(20.dp)
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
@@ -376,21 +353,19 @@ private fun ReviewBanner(state: HomeUiState, onClick: () -> Unit) {
     }
 }
 
+/** The three biggest categories as small cards. The full breakdown lives on Insights. */
 @Composable
-private fun CategorySection(state: HomeUiState) {
+private fun CategorySection(state: HomeUiState, onSeeAll: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("By category", style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (state.isCurrentMonth) "This month" else state.monthLabel,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text("Top categories", style = MaterialTheme.typography.titleMedium)
+        TextButton(onClick = onSeeAll, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("See breakdown", style = MaterialTheme.typography.labelLarge, color = Teal)
+        }
     }
-    Spacer(Modifier.height(8.dp))
     if (state.categories.isEmpty()) {
         Text(
             "Nothing counted in this month yet.",
@@ -399,50 +374,39 @@ private fun CategorySection(state: HomeUiState) {
         )
         return
     }
-    state.categories.forEach { row ->
-        val style = categoryStyle(row.name)
-        val amount = formatMoney(row.amountMinor)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 40.dp)
-                .semantics(mergeDescendants = true) {},
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(style.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                row.name,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.widthIn(min = 84.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Box(
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        state.categories.forEach { row ->
+            val style = categoryStyle(row.name)
+            val accent = if (row.nearLimit) Berry else Teal
+            val amount = formatMoney(row.amountMinor)
+            val percent = (row.share * 100).toInt()
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(8.dp)
-                    .clip(CircleShape)
-                    .background(com.example.hisaab.ui.theme.Outline),
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "${row.name}, $amount, $percent percent" + if (row.nearLimit) ", close to the budget limit" else ""
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(row.fraction.coerceIn(0.02f, 1f))
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(style.color),
-                )
+                Icon(style.icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(row.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Text(
+                        if (row.nearLimit) "$percent% of spending · close to limit" else "$percent% of spending",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (row.nearLimit) Berry else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                amount,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.widthIn(min = 96.dp),
-            )
         }
     }
 }

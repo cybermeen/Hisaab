@@ -44,7 +44,10 @@ class DatabaseTest {
 
         val totals = dao.observeCategoryTotals(month.start, month.end).first().associate { it.category to it.totalMinor }
         assertEquals(620_000L, totals["Food"])
-        assertEquals(352_000L, totals["Other"])
+        assertEquals(370_000L, totals["Bills"])
+        assertEquals(120_000L, totals["Healthcare"])
+        assertEquals(120_000L, totals["Subscriptions"])
+        assertEquals(112_000L, totals["Other"])
     }
 
     @Test

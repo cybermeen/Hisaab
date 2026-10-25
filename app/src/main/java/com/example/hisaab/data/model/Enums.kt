@@ -36,8 +36,16 @@ object Categories {
     const val TRANSPORT = "Transport"
     const val BILLS = "Bills"
     const val SHOPPING = "Shopping"
-    const val MOBILE = "Mobile"
+    const val HEALTHCARE = "Healthcare"
+    const val SUBSCRIPTIONS = "Subscriptions"
+    const val ENTERTAINMENT = "Entertainment"
     const val OTHER = "Other"
 
-    val all = listOf(FOOD, TRANSPORT, BILLS, SHOPPING, MOBILE, OTHER)
+    /** Shown first everywhere. Mobile top-ups and phone bills are part of Bills. */
+    val main = listOf(FOOD, TRANSPORT, BILLS, SHOPPING)
+
+    /** Behind the "More" tile. */
+    val more = listOf(HEALTHCARE, SUBSCRIPTIONS, ENTERTAINMENT, OTHER)
+
+    val all = main + more
 }

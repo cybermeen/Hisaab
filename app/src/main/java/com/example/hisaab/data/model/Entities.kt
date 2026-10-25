@@ -89,6 +89,10 @@ data class CaptureEventEntity(
     val detail: String = "",
     /** For unreadable messages: true once the user has seen or dismissed the prompt. */
     val acknowledged: Boolean = false,
+    /** For unreadable messages: the amount, merchant and time that could still be understood, if any. */
+    val partialAmountMinor: Long? = null,
+    val partialMerchant: String? = null,
+    val messageAt: Long? = null,
 )
 
 /** A bank or wallet the user picked during onboarding (S2). */

@@ -6,7 +6,6 @@ import com.example.hisaab.HisaabApplication
 import com.example.hisaab.data.model.AuditLogEntity
 import com.example.hisaab.data.model.SourceEntity
 import com.example.hisaab.data.model.TransactionEntity
-import com.example.hisaab.data.model.TxnStatus
 import com.example.hisaab.data.repo.UndoToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +77,5 @@ class DetailViewModel(private val app: HisaabApplication, private val txnId: Str
     fun notMine() = run("Removed. It will not be counted.") { repo.reject(it) }
 
     fun dismissPrompt() = prompt.update { null }
-
-    val canConfirm: Boolean get() = uiState.value.txn?.status == TxnStatus.UNCLEAR
 }
+

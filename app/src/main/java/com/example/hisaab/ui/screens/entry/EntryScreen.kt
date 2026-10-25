@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.hisaab.data.model.Categories
 import com.example.hisaab.ui.appViewModel
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.components.HisaabTopBar
@@ -71,10 +73,10 @@ import java.util.Calendar
 fun EntryScreen(
     txnId: String?,
     category: String?,
+    prefill: EntryViewModel.Prefill?,
     onDone: () -> Unit,
-    vm: EntryViewModel = appViewModel { _, app -> EntryViewModel(app, txnId, category) },
+    vm: EntryViewModel = appViewModel { _, app -> EntryViewModel(app, txnId, category, prefill) },
 ) {
-    val recent by vm.recentCategories.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     var datePicker by remember { mutableStateOf(false) }
     var timePicker by remember { mutableStateOf(false) }
@@ -96,25 +98,23 @@ fun EntryScreen(
                 )
             }
 
-            // Category grid, recent first
+            // Category grid: the main ones, then "More" for the rest
             Text("Category", style = MaterialTheme.typography.labelLarge, color = InkMuted)
-            recent.chunked(3).forEach { rowItems ->
+            var moreOpen by remember(vm.category) { mutableStateOf(vm.category in Categories.more) }
+            (Categories.main.map { it as String? } + listOf(null)).chunked(3).forEach { rowItems ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowItems.forEach { c ->
-                        val selected = vm.category == c
-                        val style = categoryStyle(c)
-                        Column(
-                            Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) TealTint else Color_White)
-                                .border(if (selected) 2.dp else 1.dp, if (selected) Teal else FieldBorder, RoundedCornerShape(12.dp))
-                                .clickable(role = Role.RadioButton, onClickLabel = "Choose $c") { vm.pickCategory(c) }
-                                .padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(style.icon, null, tint = style.color, modifier = Modifier.size(22.dp))
-                            Text(c, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
+                        if (c == null) CategoryTile("More", Icons.Outlined.MoreHoriz, moreOpen, Modifier.weight(1f), "Show more categories") { moreOpen = !moreOpen }
+                        else CategoryTile(c, categoryStyle(c).icon, vm.category == c, Modifier.weight(1f), "Choose $c") { vm.pickCategory(c) }
+                    }
+                    repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (moreOpen) {
+                Categories.more.chunked(3).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowItems.forEach { c -> CategoryTile(c, categoryStyle(c).icon, vm.category == c, Modifier.weight(1f), "Choose $c") { vm.pickCategory(c) } }
+                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -184,7 +184,23 @@ fun EntryScreen(
     }
 }
 
-private val Color_White = androidx.compose.ui.graphics.Color.White
+@Composable
+private fun CategoryTile(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, label: String, onClick: () -> Unit) {
+    Column(
+        modifier
+            .heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) TealTint else androidx.compose.ui.graphics.Color.White)
+            .border(if (selected) 2.dp else 1.dp, if (selected) Teal else FieldBorder, RoundedCornerShape(12.dp))
+            .clickable(role = Role.RadioButton, onClickLabel = label, onClick = onClick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, tint = if (name == "More") InkNavy else categoryStyle(name).color, modifier = Modifier.size(22.dp))
+        Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
 
 private fun dateOf(t: Long): String = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(t))
 

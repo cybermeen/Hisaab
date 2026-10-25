@@ -70,19 +70,18 @@ fun AddSheet(recentCategories: List<String>, onDismiss: () -> Unit, onType: (cat
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 recentCategories.take(3).forEach { category ->
                     val style = categoryStyle(category)
-                    Row(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 64.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(PanelBlue)
                             .clickable(role = Role.Button, onClickLabel = "Add a $category expense") { onType(category) }
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(style.icon, null, tint = InkNavy, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(4.dp))
+                        Icon(style.icon, null, tint = InkNavy, modifier = Modifier.size(20.dp))
                         Text(category, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }

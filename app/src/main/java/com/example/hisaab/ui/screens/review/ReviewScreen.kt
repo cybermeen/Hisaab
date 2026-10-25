@@ -1,16 +1,13 @@
 package com.example.hisaab.ui.screens.review
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -126,11 +122,22 @@ private fun ReviewCard(txn: TransactionEntity, state: ReviewUiState, vm: ReviewV
                 } else {
                     if (txn.category == null) {
                         Text("Choose a category", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                        var more by remember(txn.txnId) { mutableStateOf(false) }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            Categories.all.take(3).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
+                            Categories.main.take(3).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            Categories.all.drop(3).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
+                            Categories.main.drop(3).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
+                            CategoryChip(if (more) "Less" else "More", picked in Categories.more, Modifier.weight(1f)) { more = !more }
+                            Spacer(Modifier.weight(1f))
+                        }
+                        if (more) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                Categories.more.take(2).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                Categories.more.drop(2).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
+                            }
                         }
                     }
                     PrimaryButton("Confirm", { vm.confirm(txn, picked) }, enabled = !needsCategory)

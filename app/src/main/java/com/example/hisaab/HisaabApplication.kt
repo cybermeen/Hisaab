@@ -28,7 +28,7 @@ class HisaabApplication : Application() {
     val repository: TransactionRepository by lazy { TransactionRepository(database) }
     val undo: UndoController by lazy { UndoController(applicationScope, repository) }
 
-    private val categorizer by lazy { RuleBasedCategorizer(repository::findRuleCategory) }
+    val categorizer by lazy { RuleBasedCategorizer(repository::findRuleCategory) }
     private val captureProcessor by lazy {
         CaptureProcessor(database, repository, categorizer, isCapturePaused = { settings.capturePaused.value })
     }

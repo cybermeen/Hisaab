@@ -78,7 +78,20 @@ internal object MerchantDictionary {
             "khaadi", "daraz", "sapphire", "gul ahmed", "alkaram", "junaid jamshed", "outfitters", "breakout",
             "bata", "servis", "nishat", "limelight", "zellbury", "chase value", "amazon", "aliexpress", "shein",
         ),
-        Categories.MOBILE to listOf("jazz", "zong", "telenor", "ufone", "easyload", "scom", "onic"),
+        Categories.BILLS to listOf("jazz", "zong", "telenor", "ufone", "easyload", "scom", "onic"),
+        Categories.SUBSCRIPTIONS to listOf(
+            "netflix", "spotify", "claude", "anthropic", "openai", "chatgpt", "youtube premium", "apple music",
+            "icloud", "google one", "disney", "amazon prime", "prime video", "adobe", "canva", "notion", "github",
+            "microsoft 365", "dropbox", "linkedin premium", "tapmad",
+        ),
+        Categories.ENTERTAINMENT to listOf(
+            "cinepax", "nueplex", "atrium cinemas", "steam", "playstation", "xbox", "epic games", "nintendo",
+            "bookme", "ticketwala",
+        ),
+        Categories.HEALTHCARE to listOf(
+            "aga khan", "shaukat khanum", "indus hospital", "liaquat national", "chughtai", "dvago", "medicina",
+            "sehat", "marham", "oladoc", "excel labs",
+        ),
     )
 
     private val keywords: List<Pair<String, List<String>>> = listOf(
@@ -89,8 +102,11 @@ internal object MerchantDictionary {
         Categories.TRANSPORT to listOf("petrol", "fuel", "parking", "toll", "taxi", "rickshaw"),
         Categories.BILLS to listOf("electricity", "sui gas", "broadband", "utility"),
         Categories.SHOPPING to listOf("boutique", "fashion", "garments", "shoes", "footwear", "mall"),
-        Categories.MOBILE to listOf("mobile load", "recharge"),
-        Categories.OTHER to listOf("pharmacy", "chemist", "medical", "hospital", "clinic", "dental", "school", "academy", "tuition"),
+        Categories.BILLS to listOf("mobile load", "recharge"),
+        Categories.SUBSCRIPTIONS to listOf("subscription", "membership"),
+        Categories.ENTERTAINMENT to listOf("cinema", "movie", "concert", "gaming", "sports", "stadium", "arcade", "bowling"),
+        Categories.HEALTHCARE to listOf("pharmacy", "chemist", "medical", "hospital", "clinic", "dental", "doctor", "diagnostic"),
+        Categories.OTHER to listOf("school", "academy", "tuition"),
     )
 
     fun lookupBrand(normalizedMerchant: String): String? = lookup(brands, normalizedMerchant)

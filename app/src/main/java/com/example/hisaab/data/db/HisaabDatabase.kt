@@ -2,6 +2,8 @@ package com.example.hisaab.data.db
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.RoomDatabase
 import androidx.room.Database
 import com.example.hisaab.data.model.AuditLogEntity
@@ -22,7 +24,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         CaptureEventEntity::class,
         SourceEntity::class,
     ],
-    version = 2,
+    version = 3,
 )
 abstract class HisaabDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
@@ -35,6 +37,19 @@ abstract class HisaabDatabase : RoomDatabase() {
     companion object {
         private const val FILE_NAME = "hisaab.db"
 
+        /** Unreadable-message events now remember what could be understood, for the manual form; Mobile became Bills. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE capture_events ADD COLUMN partialAmountMinor INTEGER")
+                db.execSQL("ALTER TABLE capture_events ADD COLUMN partialMerchant TEXT")
+                db.execSQL("ALTER TABLE capture_events ADD COLUMN messageAt INTEGER")
+                // Mobile was folded into Bills when the category list changed.
+                db.execSQL("UPDATE transactions SET category = 'Bills' WHERE category = 'Mobile'")
+                db.execSQL("UPDATE category_rules SET category = 'Bills' WHERE category = 'Mobile'")
+                db.execSQL("DELETE FROM budgets WHERE category = 'Mobile'")
+            }
+        }
+
         /** The real database: encrypted on disk with SQLCipher (NFR3). */
         fun createEncrypted(context: Context, allowDestructiveMigration: Boolean = false): HisaabDatabase {
             System.loadLibrary("sqlcipher")
@@ -44,6 +59,7 @@ abstract class HisaabDatabase : RoomDatabase() {
             val rawKey = "x'${key.joinToString("") { "%02x".format(it) }}'".toByteArray()
             return Room.databaseBuilder(context, HisaabDatabase::class.java, FILE_NAME)
                 .openHelperFactory(SupportOpenHelperFactory(rawKey))
+                .addMigrations(MIGRATION_2_3)
                 // Before the first release the schema still changes. Debug builds may wipe their demo data
                 // instead of migrating; release builds never do and need a real migration for every change.
                 .apply { if (allowDestructiveMigration) fallbackToDestructiveMigration(dropAllTables = true) }

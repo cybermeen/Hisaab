@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.navigation
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -40,12 +41,14 @@ import com.example.hisaab.ui.components.UndoToast
 import com.example.hisaab.ui.screens.budget.BudgetScreen
 import com.example.hisaab.ui.screens.detail.DetailScreen
 import com.example.hisaab.ui.screens.entry.EntryScreen
+import com.example.hisaab.ui.screens.entry.EntryViewModel
 import com.example.hisaab.ui.screens.insights.InsightsScreen
 import com.example.hisaab.ui.screens.review.ClashScreen
 import com.example.hisaab.ui.screens.review.ReviewScreen
 import com.example.hisaab.ui.screens.transactions.TransactionsScreen
 import com.example.hisaab.ui.screens.capture.CaptureHealthScreen
 import com.example.hisaab.ui.screens.home.HomeScreen
+import com.example.hisaab.ui.screens.home.UnreadableInfo
 import com.example.hisaab.ui.screens.onboarding.BackgroundActivityScreen
 import com.example.hisaab.ui.screens.onboarding.FirstSyncScreen
 import com.example.hisaab.ui.screens.onboarding.NotificationAccessScreen
@@ -76,19 +79,28 @@ object Routes {
     const val BACKGROUND = "onboarding/background"
     const val SYNC = "onboarding/sync"
 
-    const val ENTRY = "entry?txnId={txnId}&category={category}"
+    const val ENTRY = "entry?txnId={txnId}&category={category}&amount={amount}&note={note}&at={at}&source={source}"
     const val DETAIL = "detail/{txnId}"
     const val REVIEW = "review"
     const val CLASH = "clash/{groupId}"
     const val CAPTURE_HEALTH = "capture_health"
-    const val BUDGET = "budget"
+    const val BUDGET = "budget?month={month}"
     const val PRIVACY = "privacy"
     const val RULES = "rules"
 
-    fun entry(txnId: String? = null, category: String? = null): String {
-        val parts = listOfNotNull(txnId?.let { "txnId=$it" }, category?.let { "category=$it" })
+    fun entry(txnId: String? = null, category: String? = null, prefill: UnreadableInfo? = null): String {
+        val parts = listOfNotNull(
+            txnId?.let { "txnId=$it" },
+            category?.let { "category=${Uri.encode(it)}" },
+            prefill?.amountMinor?.let { "amount=$it" },
+            prefill?.merchant?.let { "note=${Uri.encode(it)}" },
+            prefill?.messageAt?.let { "at=$it" },
+            prefill?.sourceId?.let { "source=${Uri.encode(it)}" },
+        )
         return "entry" + if (parts.isEmpty()) "" else "?" + parts.joinToString("&")
     }
+
+    fun budget(monthKey: String? = null) = "budget" + (monthKey?.let { "?month=$it" } ?: "")
 
     fun detail(txnId: String) = "detail/$txnId"
     fun clash(groupId: String) = "clash/$groupId"
@@ -199,7 +211,9 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
             onViewAllClick = { nav.switchTab(TopLevelDestination.Transactions.route) },
             onCaptureStatusClick = { nav.navigate(Routes.CAPTURE_HEALTH) },
             onTransactionClick = { nav.navigate(Routes.detail(it)) },
-            onBudgetClick = { nav.navigate(Routes.BUDGET) },
+            onBudgetClick = { nav.navigate(Routes.budget()) },
+            onTotalClick = { nav.switchTab(TopLevelDestination.Insights.route) },
+            onAddUnreadable = { nav.navigate(Routes.entry(prefill = it)) },
         )
     }
     composable(TopLevelDestination.Transactions.route) {
@@ -209,10 +223,10 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
             onAddClick = { nav.navigate(Routes.entry()) },
         )
     }
-    composable(TopLevelDestination.Insights.route) { InsightsScreen(onBudget = { nav.navigate(Routes.BUDGET) }) }
+    composable(TopLevelDestination.Insights.route) { InsightsScreen(onBudget = { nav.navigate(Routes.budget(it)) }) }
     composable(TopLevelDestination.Settings.route) {
         SettingsScreen(
-            onBudget = { nav.navigate(Routes.BUDGET) },
+            onBudget = { nav.navigate(Routes.budget()) },
             onPrivacy = { nav.navigate(Routes.PRIVACY) },
             onCaptureHealth = { nav.navigate(Routes.CAPTURE_HEALTH) },
             onRules = { nav.navigate(Routes.RULES) },
@@ -226,7 +240,9 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
     }
     composable(Routes.CAPTURE_HEALTH) { CaptureHealthScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.RULES) { RulesScreen(onBack = { nav.popBackStack() }) }
-    composable(Routes.BUDGET) { BudgetScreen(onBack = { nav.popBackStack() }) }
+    composable(Routes.BUDGET, arguments = listOf(navArgument("month") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
+        BudgetScreen(monthKey = entry.arguments?.getString("month"), onBack = { nav.popBackStack() })
+    }
     composable(Routes.REVIEW) {
         ReviewScreen(
             onBack = { nav.popBackStack() },
@@ -248,11 +264,22 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
         arguments = listOf(
             navArgument("txnId") { type = NavType.StringType; nullable = true; defaultValue = null },
             navArgument("category") { type = NavType.StringType; nullable = true; defaultValue = null },
+            navArgument("amount") { type = NavType.StringType; nullable = true; defaultValue = null },
+            navArgument("note") { type = NavType.StringType; nullable = true; defaultValue = null },
+            navArgument("at") { type = NavType.StringType; nullable = true; defaultValue = null },
+            navArgument("source") { type = NavType.StringType; nullable = true; defaultValue = null },
         ),
     ) { entry ->
         EntryScreen(
             txnId = entry.arguments?.getString("txnId"),
             category = entry.arguments?.getString("category"),
+            prefill = entry.arguments?.let { args ->
+                val amount = args.getString("amount")?.toLongOrNull()
+                val note = args.getString("note")
+                val at = args.getString("at")?.toLongOrNull()
+                if (amount == null && note == null && at == null) null
+                else EntryViewModel.Prefill(amount, note, at, args.getString("source"))
+            },
             onDone = { nav.popBackStack() },
         )
     }

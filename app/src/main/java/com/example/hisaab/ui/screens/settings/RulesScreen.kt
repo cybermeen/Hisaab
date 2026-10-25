@@ -1,5 +1,20 @@
 package com.example.hisaab.ui.screens.settings
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import com.example.hisaab.data.categorize.RuleBasedCategorizer
+import com.example.hisaab.data.model.Categories
+import com.example.hisaab.ui.components.HisaabTextField
+import com.example.hisaab.ui.theme.Teal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +56,16 @@ import kotlinx.coroutines.launch
 class RulesViewModel(private val app: HisaabApplication) : ViewModel() {
     val rules = app.database.categoryRuleDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Changes a rule's merchant and category. Only transactions captured from now on are affected. */
+    fun update(rule: CategoryRuleEntity, merchant: String, category: String) {
+        val key = RuleBasedCategorizer.normalize(merchant.substringBefore('*').substringBefore('#'))
+        if (key.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            app.database.categoryRuleDao().upsert(rule.copy(merchantKey = key, category = category))
+            app.undo.show("Rule updated. Existing transactions keep their category.")
+        }
+    }
+
     fun delete(rule: CategoryRuleEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             app.database.categoryRuleDao().delete(rule.id)
@@ -53,6 +78,10 @@ class RulesViewModel(private val app: HisaabApplication) : ViewModel() {
 @Composable
 fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -> RulesViewModel(app) }) {
     val rules by vm.rules.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf<CategoryRuleEntity?>(null) }
+    editing?.let { rule ->
+        EditRuleDialog(rule, onDismiss = { editing = null }, onSave = { merchant, category -> vm.update(rule, merchant, category); editing = null })
+    }
     ScreenColumn {
         HisaabTopBar("Category rules", onBack)
         Text(
@@ -74,9 +103,12 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(categoryStyle(rule.category).icon, null, tint = categoryStyle(rule.category).color, modifier = Modifier.size(22.dp))
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Edit rule") { editing = rule }.padding(vertical = 10.dp)) {
                             Text("${rule.merchantKey.replaceFirstChar { it.uppercase() }}*", style = MaterialTheme.typography.titleMedium)
                             Text("Always categorised as ${rule.category}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                        }
+                        IconButton(onClick = { editing = rule }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Outlined.Edit, contentDescription = "Edit rule for ${rule.merchantKey}")
                         }
                         IconButton(onClick = { vm.delete(rule) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove rule for ${rule.merchantKey}")
@@ -87,4 +119,34 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditRuleDialog(rule: CategoryRuleEntity, onDismiss: () -> Unit, onSave: (merchant: String, category: String) -> Unit) {
+    var merchant by remember { mutableStateOf(rule.merchantKey.replaceFirstChar { it.uppercase() }) }
+    var category by remember { mutableStateOf(rule.category) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit rule") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HisaabTextField(merchant, { merchant = it }, "Merchant name", Modifier.fillMaxWidth())
+                Text("Always categorise as", style = MaterialTheme.typography.labelLarge, color = InkMuted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Categories.all.forEach { c ->
+                        FilterChip(
+                            selected = category == c,
+                            onClick = { category = c },
+                            label = { Text(c) },
+                            leadingIcon = { Icon(categoryStyle(c).icon, null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(merchant, category) }, enabled = merchant.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Save", color = Teal) } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
+    )
 }

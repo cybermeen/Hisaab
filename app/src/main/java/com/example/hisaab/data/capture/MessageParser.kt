@@ -40,7 +40,7 @@ object MessageParser {
         RegexOption.IGNORE_CASE,
     )
     private val amountPattern = Regex(
-        """(?:rs\.?|pkr|rupees)\s*[:.]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:rs\b\.?|pkr\b)""",
+        """(?:rs\.?|pkr|rupees)\s*[:.]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:rs\b\.?|pkr\b)|\b(?:amount|amt)\s*(?:of)?\s*[:\-]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
         RegexOption.IGNORE_CASE,
     )
     private val cashWithdrawal = Regex("""\b(atm|cash withdrawal|cash withdrawn|cash advance)\b""", RegexOption.IGNORE_CASE)
@@ -63,10 +63,6 @@ object MessageParser {
         if (otp.containsMatchIn(body)) return ParsedMessage(MessageKind.OTP)
         if (promo.containsMatchIn(body) && !hasDebit && !hasCredit) return ParsedMessage(MessageKind.PROMOTIONAL)
 
-        val amounts = findAmounts(body)
-        if (amounts.isEmpty()) return ParsedMessage(MessageKind.UNREADABLE)
-        val ambiguous = amounts.distinct().size > 1
-
         val direction = when {
             hasDebit && !hasCredit -> Direction.DEBIT
             hasCredit && !hasDebit -> Direction.CREDIT
@@ -75,6 +71,11 @@ object MessageParser {
             else -> null
         }
         val merchant = findMerchant(body)
+
+        val amounts = findAmounts(body)
+        // No amount in a recognised format: keep whatever else was understood so the manual form can start filled in.
+        if (amounts.isEmpty()) return ParsedMessage(MessageKind.UNREADABLE, amountMinor = looseAmount(body), direction = direction, merchant = merchant)
+        val ambiguous = amounts.distinct().size > 1
 
         var confidence = if (ambiguous) 0.20f else 0.40f
         confidence += if (direction == null) 0f else if (hasDebit && hasCredit) 0.10f else 0.25f
@@ -98,11 +99,20 @@ object MessageParser {
         amountPattern.findAll(body).mapNotNull { match ->
             val before = body.substring(maxOf(0, match.range.first - 28), match.range.first).lowercase()
             if (listOf("bal", "available", "avl", "limit").any { before.contains(it) }) return@mapNotNull null
-            val digits = (match.groups[1] ?: match.groups[2])?.value?.replace(",", "") ?: return@mapNotNull null
+            val digits = (match.groups[1] ?: match.groups[2] ?: match.groups[3])?.value?.replace(",", "") ?: return@mapNotNull null
             val value = digits.toBigDecimalOrNull() ?: return@mapNotNull null
             if (value.signum() <= 0 || value > BigDecimal(1_000_000_000)) return@mapNotNull null
             value.multiply(BigDecimal(100)).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
         }.toList()
+
+    private val looseNumber = Regex("""\b[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?\b|\b[0-9]+\.[0-9]{2}\b""")
+
+    /** A lone number that looks like money (1,250 or 450.00) in a message with no currency marker; null if unsure. */
+    private fun looseAmount(body: String): Long? {
+        val values = looseNumber.findAll(body).mapNotNull { it.value.replace(",", "").toBigDecimalOrNull() }
+            .filter { it.signum() > 0 && it <= BigDecimal(1_000_000_000) }.distinct().toList()
+        return values.singleOrNull()?.multiply(BigDecimal(100))?.setScale(0, java.math.RoundingMode.HALF_UP)?.toLong()
+    }
 
     private fun findMerchant(body: String): String? {
         for (match in merchantPattern.findAll(body)) {

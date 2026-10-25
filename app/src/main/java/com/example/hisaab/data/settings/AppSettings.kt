@@ -1,6 +1,7 @@
 package com.example.hisaab.data.settings
 
 import android.content.Context
+import com.example.hisaab.util.Money
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,13 +10,14 @@ import kotlinx.coroutines.flow.asStateFlow
 class AppSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("hisaab_settings", Context.MODE_PRIVATE)
 
-    private val _showPaisa = MutableStateFlow(prefs.getBoolean(KEY_SHOW_PAISA, true))
+    private val _showPaisa = MutableStateFlow(prefs.getBoolean(KEY_SHOW_PAISA, true)).also { Money.displayPaisa = it.value }
 
-    /** On by default, so "Rs 1,250.00" and "Rs 1,250.50" always look alike. */
+    /** On by default, so "Rs 1,250.00" and "Rs 1,250.50" always look alike. Off shows whole rupees only. */
     val showPaisa: StateFlow<Boolean> = _showPaisa.asStateFlow()
 
     fun setShowPaisa(show: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_PAISA, show).apply()
+        Money.displayPaisa = show
         _showPaisa.value = show
     }
 

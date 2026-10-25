@@ -40,7 +40,7 @@ class CaptureProcessor(
                 val key = fingerprint(source.id, fingerprintSeed, text)
                 if (isReplayOfUnreadable(key)) return CaptureResult.REPLAY
                 rememberUnreadable(key)
-                return log(source, CaptureOutcome.UNREADABLE, "unreadable", CaptureResult.UNREADABLE)
+                return log(source, CaptureOutcome.UNREADABLE, "unreadable", CaptureResult.UNREADABLE, parsed, receivedAt)
             }
             MessageKind.TRANSACTION -> Unit
         }
@@ -105,9 +105,22 @@ class CaptureProcessor(
         return updated.last()
     }
 
-    private suspend fun log(source: SourceEntity, outcome: CaptureOutcome, detail: String, result: CaptureResult): CaptureResult {
+    /** [partial] is what could still be understood from an unreadable message, kept so "Add manually" can start filled in. */
+    private suspend fun log(
+        source: SourceEntity,
+        outcome: CaptureOutcome,
+        detail: String,
+        result: CaptureResult,
+        partial: ParsedMessage? = null,
+        messageAt: Long? = null,
+    ): CaptureResult {
         val now = clock()
-        db.captureEventDao().insert(CaptureEventEntity(occurredAt = now, sourceId = source.id, outcome = outcome, detail = detail))
+        db.captureEventDao().insert(
+            CaptureEventEntity(
+                occurredAt = now, sourceId = source.id, outcome = outcome, detail = detail,
+                partialAmountMinor = partial?.amountMinor, partialMerchant = partial?.merchant, messageAt = messageAt,
+            )
+        )
         db.sourceDao().touch(source.id, now)
         return result
     }

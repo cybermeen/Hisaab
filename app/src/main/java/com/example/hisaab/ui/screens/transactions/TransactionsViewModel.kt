@@ -8,6 +8,7 @@ import com.example.hisaab.data.model.SourceEntity
 import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.model.TxnStatus
 import com.example.hisaab.ui.components.TransactionRowData
+import com.example.hisaab.ui.components.monthLabel
 import com.example.hisaab.ui.components.toRowData
 import com.example.hisaab.util.MonthRange
 import com.example.hisaab.util.Months
@@ -38,7 +39,6 @@ data class Filters(
     val sourceId: String? = null,
     val category: String? = null,
 ) {
-    val hasNarrowing get() = query.isNotBlank() || status != StatusFilter.ALL || sourceId != null || category != null
 }
 
 data class DayGroup(val label: String, val subtotalMinor: Long, val rows: List<TransactionRowData>)
@@ -48,7 +48,6 @@ data class TransactionsUiState(
     val filters: Filters = Filters(),
     val sources: List<SourceEntity> = emptyList(),
     val monthLabel: String = "",
-    val months: List<Pair<MonthRange, String>> = emptyList(),
     /** Counted spending for the month (confirmed, not a transfer), credits deducted. */
     val countedMinor: Long = 0,
     val needsReviewCount: Int = 0,
@@ -106,8 +105,7 @@ class TransactionsViewModel(private val app: HisaabApplication) : ViewModel() {
             loading = false,
             filters = f,
             sources = sources,
-            monthLabel = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(f.month.start)),
-            months = monthOptions(now),
+            monthLabel = monthLabel(f.month),
             countedMinor = counted.sumOf(::signed),
             needsReviewCount = rows.count { it.status == TxnStatus.UNCLEAR || it.status == TxnStatus.POSSIBLE_DUPLICATE },
             groups = groups,
@@ -149,15 +147,6 @@ class TransactionsViewModel(private val app: HisaabApplication) : ViewModel() {
             day == today -> "Today"
             day == today - dayMs -> "Yesterday"
             else -> SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(day))
-        }
-    }
-
-    private fun monthOptions(now: Long): List<Pair<MonthRange, String>> {
-        val c = Calendar.getInstance().apply { timeInMillis = now }
-        return (0 until 12).map {
-            val r = Months.range(c.get(Calendar.YEAR), c.get(Calendar.MONTH))
-            c.add(Calendar.MONTH, -1)
-            r to SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(r.start))
         }
     }
 }

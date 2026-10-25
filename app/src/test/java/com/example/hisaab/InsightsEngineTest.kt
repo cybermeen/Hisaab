@@ -29,7 +29,7 @@ class InsightsEngineTest {
 
     @Test fun topCategoryNeedsAThirdOfSpending() {
         assertEquals(listOf("top_category"), ids(MonthFigures(1_000_000, mapOf("Food" to 400_000, "Bills" to 300_000, "Other" to 300_000))))
-        assertTrue(ids(MonthFigures(1_000_000, mapOf("Food" to 250_000, "Bills" to 250_000, "Other" to 250_000, "Mobile" to 250_000))).isEmpty())
+        assertTrue(ids(MonthFigures(1_000_000, mapOf("Food" to 250_000, "Bills" to 250_000, "Other" to 250_000, "Healthcare" to 250_000))).isEmpty())
     }
 
     @Test fun riseIsReportedOnlyAboveTwentyPercent() {

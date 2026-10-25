@@ -1,9 +1,11 @@
 package com.example.hisaab.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.LocalHospital
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.ShoppingBag
@@ -23,6 +25,8 @@ fun categoryStyle(category: String?): CategoryStyle = when (category) {
     Categories.TRANSPORT -> CategoryStyle(Icons.Outlined.DirectionsCar, Teal, TealTint)
     Categories.BILLS -> CategoryStyle(Icons.Outlined.Receipt, Teal, TealTint)
     Categories.SHOPPING -> CategoryStyle(Icons.Outlined.ShoppingBag, Berry, BerryTint)
-    Categories.MOBILE -> CategoryStyle(Icons.Outlined.PhoneAndroid, Berry, BerryTint)
+    Categories.HEALTHCARE -> CategoryStyle(Icons.Outlined.LocalHospital, Teal, TealTint)
+    Categories.SUBSCRIPTIONS -> CategoryStyle(Icons.Outlined.Autorenew, Berry, BerryTint)
+    Categories.ENTERTAINMENT -> CategoryStyle(Icons.Outlined.Movie, Berry, BerryTint)
     else -> CategoryStyle(Icons.Outlined.MoreHoriz, Teal, TealTint)
 }

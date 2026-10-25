@@ -40,7 +40,6 @@ object DemoData {
                 BudgetEntity(month.key, Categories.TRANSPORT, 400_000),
                 BudgetEntity(month.key, Categories.BILLS, 500_000),
                 BudgetEntity(month.key, Categories.SHOPPING, 300_000),
-                BudgetEntity(month.key, Categories.MOBILE, 100_000),
             )
         )
 
@@ -119,10 +118,10 @@ object DemoData {
                 // Shopping: 1,900
                 txn("Khaadi", 1900, Categories.SHOPPING, "hbl", at(0, 10, 15)),
                 // Mobile: 900
-                txn("Jazz", 900, Categories.MOBILE, "nayapay", at(0, 9, 40)),
+                txn("Jazz", 900, Categories.BILLS, "nayapay", at(0, 9, 40)),
                 // Other: 3,520
-                txn("Clinix Pharmacy", 1200, Categories.OTHER, "hbl", at(3, 16, 20)),
-                txn("Netflix", 1200, Categories.OTHER, "hbl", at(8, 9, 0)),
+                txn("Clinix Pharmacy", 1200, Categories.HEALTHCARE, "hbl", at(3, 16, 20)),
+                txn("Netflix", 1200, Categories.SUBSCRIPTIONS, "hbl", at(8, 9, 0)),
                 txn("Stationery", 1120, Categories.OTHER, "cash", at(9, 12, 10)),
                 // Needs review: 2,400 total, kept out of every total
                 txn("Daraz", 1200, null, "hbl", at(1, 22, 30), TxnStatus.UNCLEAR, 0.55f, ReviewReason.CATEGORY_UNCLEAR),
@@ -137,9 +136,9 @@ object DemoData {
                 txn("Uber", 700, Categories.TRANSPORT, "hbl", inMonthsAgo(1, 11)),
                 txn("Petrol", 1500, Categories.TRANSPORT, "cash", inMonthsAgo(1, 20)),
                 txn("K-Electric", 2600, Categories.BILLS, "hbl", inMonthsAgo(1, 5)),
-                txn("Netflix", 1200, Categories.OTHER, "hbl", inMonthsAgo(1, 8, 9)),
+                txn("Netflix", 1200, Categories.SUBSCRIPTIONS, "hbl", inMonthsAgo(1, 8, 9)),
                 // Two months ago
-                txn("Netflix", 1200, Categories.OTHER, "hbl", inMonthsAgo(2, 8, 9)),
+                txn("Netflix", 1200, Categories.SUBSCRIPTIONS, "hbl", inMonthsAgo(2, 8, 9)),
                 txn("Imtiaz", 2100, Categories.FOOD, "hbl", inMonthsAgo(2, 9)),
                 txn("K-Electric", 2400, Categories.BILLS, "hbl", inMonthsAgo(2, 5)),
             )
