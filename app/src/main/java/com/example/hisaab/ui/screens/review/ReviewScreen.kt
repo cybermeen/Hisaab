@@ -41,6 +41,7 @@ import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.model.TxnStatus
 import com.example.hisaab.ui.appViewModel
 import com.example.hisaab.ui.components.Card
+import com.example.hisaab.ui.components.CategoryPicker
 import com.example.hisaab.ui.components.DangerButton
 import com.example.hisaab.ui.components.HisaabTopBar
 import com.example.hisaab.ui.components.InfoBox
@@ -122,23 +123,7 @@ private fun ReviewCard(txn: TransactionEntity, state: ReviewUiState, vm: ReviewV
                 } else {
                     if (txn.category == null) {
                         Text("Choose a category", style = MaterialTheme.typography.labelMedium, color = InkMuted)
-                        var more by remember(txn.txnId) { mutableStateOf(false) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            Categories.main.take(3).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            Categories.main.drop(3).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
-                            CategoryChip(if (more) "Less" else "More", picked in Categories.more, Modifier.weight(1f)) { more = !more }
-                            Spacer(Modifier.weight(1f))
-                        }
-                        if (more) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                Categories.more.take(2).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                Categories.more.drop(2).forEach { c -> CategoryChip(c, picked == c, Modifier.weight(1f)) { picked = c } }
-                            }
-                        }
+                        CategoryPicker(picked, { picked = it })
                     }
                     PrimaryButton("Confirm", { vm.confirm(txn, picked) }, enabled = !needsCategory)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -149,17 +134,4 @@ private fun ReviewCard(txn: TransactionEntity, state: ReviewUiState, vm: ReviewV
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CategoryChip(name: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(name, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-        leadingIcon = { Icon(categoryStyle(name).icon, null, modifier = Modifier.size(14.dp)) },
-        modifier = modifier.heightIn(min = 48.dp),
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TealTint, selectedLabelColor = Teal),
-    )
 }

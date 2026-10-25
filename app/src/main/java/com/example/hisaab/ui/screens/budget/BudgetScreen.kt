@@ -1,6 +1,16 @@
 package com.example.hisaab.ui.screens.budget
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.Alignment
+import com.example.hisaab.data.model.Categories
+import com.example.hisaab.ui.components.categoryStyle
+import com.example.hisaab.ui.theme.InkNavy
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,7 +32,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.hisaab.HisaabApplication
 import com.example.hisaab.data.model.BudgetEntity
 import com.example.hisaab.ui.appViewModel
-import com.example.hisaab.ui.components.DangerButton
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.components.HisaabTopBar
 import com.example.hisaab.ui.components.InfoBox
@@ -42,22 +51,21 @@ import kotlinx.coroutines.launch
 
 class BudgetViewModel(private val app: HisaabApplication, monthKey: String?) : ViewModel() {
     val month = monthKey?.let(::parseMonth) ?: Months.containing(System.currentTimeMillis())
+
+    /** Every saved budget for the month, keyed by category ([BudgetEntity.OVERALL] for the overall one). */
     val current = app.database.budgetDao().observeForMonth(month.key)
-        .map { rows -> rows.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor }
+        .map { rows -> rows.associate { it.category to it.amountMinor } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun save(minor: Long, onDone: () -> Unit) {
+    /** Saves the overall budget and each category budget; a null or zero amount removes that budget. */
+    fun save(amounts: Map<String, Long?>, onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            app.database.budgetDao().upsert(BudgetEntity(month.key, BudgetEntity.OVERALL, minor))
-            app.undo.show("Budget set to ${Money.format(minor)}")
-            launch(Dispatchers.Main) { onDone() }
-        }
-    }
-
-    fun remove(onDone: () -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
-            app.database.budgetDao().delete(month.key, BudgetEntity.OVERALL)
-            app.undo.show("Budget removed")
+            val dao = app.database.budgetDao()
+            amounts.forEach { (category, minor) ->
+                if (minor != null && minor > 0) dao.upsert(BudgetEntity(month.key, category, minor)) else dao.delete(month.key, category)
+            }
+            val overall = amounts[BudgetEntity.OVERALL]
+            app.undo.show(if (overall != null && overall > 0) "Budget set to ${Money.format(overall)}" else "Budgets saved")
             launch(Dispatchers.Main) { onDone() }
         }
     }
@@ -69,41 +77,81 @@ private fun parseMonth(key: String): MonthRange? {
     return if (month in 1..12) Months.range(year, month - 1) else null
 }
 
-/** S18: one overall monthly budget. It is a guide, never a limit; nothing is blocked when it is passed. */
+/**
+ * S18 / FR16: an overall monthly budget and optional budgets per category, with the amount not yet given to a
+ * category shown as it changes. Budgets are a guide, never a limit; nothing is blocked when one is passed.
+ */
 @Composable
 fun BudgetScreen(monthKey: String?, onBack: () -> Unit, vm: BudgetViewModel = appViewModel { _, app -> BudgetViewModel(app, monthKey) }) {
-    val current by vm.current.collectAsStateWithLifecycle()
-    var text by remember { mutableStateOf("") }
+    val saved by vm.current.collectAsStateWithLifecycle()
+    var overallText by remember { mutableStateOf("") }
+    val categoryText = remember { mutableStateMapOf<String, String>() }
     var filled by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
-    LaunchedEffect(current) {
-        if (!filled && current != null) { text = Money.toInput(current!!); filled = true }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(saved) {
+        val rows = saved
+        if (!filled && rows != null) {
+            overallText = rows[BudgetEntity.OVERALL]?.let(Money::toInput) ?: ""
+            Categories.all.forEach { c -> categoryText[c] = rows[c]?.let(Money::toInput) ?: "" }
+            filled = true
+        }
     }
+    val overall = Money.parseToMinor(overallText)?.takeIf { it > 0 }
+    val allocated = Categories.all.sumOf { c -> Money.parseToMinor(categoryText[c] ?: "")?.takeIf { it > 0 } ?: 0L }
     ScreenColumn {
         HisaabTopBar("Monthly budget", onBack)
-        Text("How much do you plan to spend this month?", style = MaterialTheme.typography.bodyLarge)
+        Text("How much do you plan to spend in ${monthLabel(vm.month)}?", style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(12.dp))
         HisaabTextField(
-            value = text,
-            onValueChange = { text = it.filter { c -> c.isDigit() || c == '.' }; error = false },
-            placeholder = "e.g. 25000",
+            value = overallText,
+            onValueChange = { overallText = it.filter { c -> c.isDigit() || c == '.' }; error = null },
+            placeholder = "Overall, e.g. 25000",
             leading = null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
         )
-        if (error) Text("Enter an amount above zero", style = MaterialTheme.typography.bodySmall, color = RedText, modifier = Modifier.padding(top = 6.dp))
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("Budget by category (optional)", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        Categories.all.forEach { c ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(categoryStyle(c).icon, null, tint = categoryStyle(c).color, modifier = Modifier.size(22.dp))
+                Text(c, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(104.dp), maxLines = 1)
+                HisaabTextField(
+                    value = categoryText[c] ?: "",
+                    onValueChange = { categoryText[c] = it.filter { ch -> ch.isDigit() || ch == '.' }; error = null },
+                    placeholder = "No budget",
+                    leading = null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (overall != null) {
+            val left = overall - allocated
+            Text(
+                if (left >= 0) "Unallocated: ${Money.format(left)} of ${Money.format(overall)}" else "Over-allocated by ${Money.format(-left)}",
+                style = MaterialTheme.typography.titleSmall,
+                color = if (left >= 0) InkNavy else RedText,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        } else if (allocated > 0) {
+            Text("Allocated to categories: ${Money.format(allocated)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 4.dp))
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = RedText, modifier = Modifier.padding(bottom = 6.dp)) }
         InfoBox("A budget is a guide. Hisaab will show how you are doing against it, but it never stops you from spending.")
         Spacer(Modifier.height(16.dp))
         PrimaryButton("Save budget", {
-            val minor = Money.parseToMinor(text)
-            if (minor == null || minor <= 0) error = true else vm.save(minor, onBack)
+            val bad = (listOf(overallText) + Categories.all.map { categoryText[it] ?: "" }).any { it.isNotBlank() && (Money.parseToMinor(it) ?: 0L) <= 0 }
+            if (bad) error = "Enter amounts above zero, or clear the box to remove a budget"
+            else vm.save(
+                buildMap {
+                    put(BudgetEntity.OVERALL, overall)
+                    Categories.all.forEach { c -> put(c, Money.parseToMinor(categoryText[c] ?: "")) }
+                },
+                onBack,
+            )
         })
-        if (current != null) {
-            Spacer(Modifier.height(8.dp))
-            DangerButton("Remove budget", { vm.remove(onBack) }, soft = true)
-        }
-        Text("Applies to ${monthLabel(vm.month)}.",
-            style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 12.dp))
+        Text("Applies to ${monthLabel(vm.month)}.", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 12.dp))
     }
 }

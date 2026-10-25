@@ -187,7 +187,7 @@ private fun UnreadablePrompt(info: UnreadableInfo, onAdd: () -> Unit, onDismiss:
             Icon(Icons.Outlined.WarningAmber, null, tint = Amber)
             val found = listOfNotNull(info.amountMinor?.let { formatMoney(it) }, info.merchant).joinToString(" at ")
             Text(
-                "A message from ${info.sourceName} could not be read." + if (found.isNotEmpty()) " We found $found. Add it manually?" else " Add it manually?", style = MaterialTheme.typography.bodyMedium, color = Amber)
+                (if (info.isTest) "A test message from ${info.sourceName} could not be read." else "A message from ${info.sourceName} could not be read.") + if (found.isNotEmpty()) " We found $found. Add it manually?" else " Add it manually?", style = MaterialTheme.typography.bodyMedium, color = Amber)
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dismiss", color = Amber) }

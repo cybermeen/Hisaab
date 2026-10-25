@@ -1,5 +1,13 @@
 package com.example.hisaab.ui.screens.insights
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.text.input.KeyboardType
+import com.example.hisaab.ui.components.HisaabTextField
+import com.example.hisaab.ui.theme.RedText
+import com.example.hisaab.util.Money
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +78,7 @@ import kotlinx.coroutines.flow.stateIn
 import java.util.Calendar
 
 /** One bar of "Where your money went". [nearLimit] turns it berry instead of teal. */
-data class CategoryBar(val name: String, val amountMinor: Long, val nearLimit: Boolean)
+data class CategoryBar(val name: String, val amountMinor: Long, val nearLimit: Boolean, val budgetMinor: Long? = null)
 
 data class InsightsUiState(
     val loading: Boolean = true,
@@ -82,7 +90,7 @@ data class InsightsUiState(
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class InsightsViewModel(app: HisaabApplication) : ViewModel() {
+class InsightsViewModel(private val app: HisaabApplication) : ViewModel() {
     private val selected = MutableStateFlow(Months.containing(System.currentTimeMillis()))
     private val dao = app.database.transactionDao()
 
@@ -108,7 +116,8 @@ class InsightsViewModel(app: HisaabApplication) : ViewModel() {
                 spentMinor = spent,
                 budgetMinor = overall,
                 categories = byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { (name, amount) ->
-                    CategoryBar(name, amount, BudgetStatus.isNearLimit(amount, budgets.firstOrNull { it.category == name }?.amountMinor, spent, overall))
+                    val own = budgets.firstOrNull { it.category == name }?.amountMinor
+                    CategoryBar(name, amount, BudgetStatus.isNearLimit(amount, own, spent, overall), own)
                 },
                 insights = InsightsEngine.build(
                     current,
@@ -123,6 +132,16 @@ class InsightsViewModel(app: HisaabApplication) : ViewModel() {
 
     fun selectMonth(month: MonthRange) { selected.value = month }
 
+    /** Sets, changes or (with null) removes one category's budget for the month on screen. */
+    fun setCategoryBudget(category: String, minor: Long?) {
+        val month = selected.value
+        viewModelScope.launch(Dispatchers.IO) {
+            val dao = app.database.budgetDao()
+            if (minor == null) dao.delete(month.key, category) else dao.upsert(BudgetEntity(month.key, category, minor))
+            app.undo.show(if (minor == null) "$category budget removed" else "$category budget set to ${Money.format(minor)}")
+        }
+    }
+
     private fun List<CategoryTotal>.toMap() = associate { (it.category ?: Categories.OTHER) to it.totalMinor }
 }
 
@@ -130,6 +149,7 @@ class InsightsViewModel(app: HisaabApplication) : ViewModel() {
 @Composable
 fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel = appViewModel { _, app -> InsightsViewModel(app) }) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf<CategoryBar?>(null) }
     ScreenColumn {
         HisaabTopBar("Insights", null, trailing = { MonthPickerButton(state.month, vm::selectMonth) })
         SpentCard(state, onClick = { onBudget(state.month.key) })
@@ -148,6 +168,7 @@ fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel =
             val amount = formatMoney(bar.amountMinor)
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClickLabel = "Set ${bar.name} budget") { editing = bar }
                     .semantics(mergeDescendants = true) { if (bar.nearLimit) contentDescription = "${bar.name}, $amount, close to the budget limit" },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -156,7 +177,7 @@ fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel =
                 Column(Modifier.weight(1f)) {
                     Row {
                         Text(name(bar), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Text(amount, style = MaterialTheme.typography.bodyMedium)
+                        Text(amount + (bar.budgetMinor?.let { " of ${formatMoney(it)}" } ?: ""), style = MaterialTheme.typography.bodyMedium)
                     }
                     Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(TrackGrey)) {
                         Box(Modifier.fillMaxWidth(bar.amountMinor.toFloat() / largest).height(8.dp).clip(RoundedCornerShape(4.dp)).background(color))
@@ -174,6 +195,47 @@ fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel =
         }
         Spacer(Modifier.height(16.dp))
     }
+    editing?.let { bar ->
+        CategoryBudgetDialog(bar, onDismiss = { editing = null }, onSave = { vm.setCategoryBudget(bar.name, it); editing = null })
+    }
+}
+
+/** Set, change or remove one category's budget for the month, straight from its bar. */
+@Composable
+private fun CategoryBudgetDialog(bar: CategoryBar, onDismiss: () -> Unit, onSave: (Long?) -> Unit) {
+    var text by remember { mutableStateOf(bar.budgetMinor?.let(Money::toInput) ?: "") }
+    var error by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${bar.name} budget") },
+        text = {
+            Column {
+                Text("Spent so far: ${formatMoney(bar.amountMinor)}", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                HisaabTextField(
+                    value = text,
+                    onValueChange = { text = it.filter { c -> c.isDigit() || c == '.' }; error = false },
+                    placeholder = "e.g. 8000",
+                    leading = null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (error) Text("Enter an amount above zero", style = MaterialTheme.typography.bodySmall, color = RedText, modifier = Modifier.padding(top = 6.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val minor = Money.parseToMinor(text)
+                if (minor == null || minor <= 0) error = true else onSave(minor)
+            }) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (bar.budgetMinor != null) TextButton(onClick = { onSave(null) }) { Text("Remove", color = RedText) }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }
 
 private fun name(bar: CategoryBar) = if (bar.nearLimit) "${bar.name} · close to limit" else bar.name

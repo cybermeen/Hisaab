@@ -34,7 +34,7 @@ import java.util.Calendar
 data class CategoryRowData(val name: String, val amountMinor: Long, val share: Float, val nearLimit: Boolean)
 
 /** An unreadable message and whatever could still be understood from it, for the manual form. */
-data class UnreadableInfo(val sourceId: String, val sourceName: String, val amountMinor: Long?, val merchant: String?, val messageAt: Long?)
+data class UnreadableInfo(val sourceId: String, val sourceName: String, val amountMinor: Long?, val merchant: String?, val messageAt: Long?, val isTest: Boolean = false)
 
 data class HomeUiState(
     val loading: Boolean = true,
@@ -143,7 +143,7 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             captureStatus = capture.status.overall,
             lastCaptureAt = capture.lastAt,
             unreadable = capture.unread?.let {
-                UnreadableInfo(it.sourceId, sourceById[it.sourceId]?.displayName ?: it.sourceId, it.partialAmountMinor, it.partialMerchant, it.messageAt)
+                UnreadableInfo(it.sourceId, sourceById[it.sourceId]?.displayName ?: it.sourceId, it.partialAmountMinor, it.partialMerchant, it.messageAt, "test message" in it.detail)
             },
             recentCategories = capture.recentCategories.distinct().let { used ->
                 (used + Categories.all).distinct().take(Categories.all.size)

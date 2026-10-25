@@ -64,6 +64,13 @@ class SettingsViewModel(private val app: HisaabApplication) : ViewModel() {
         }
     }
 
+    fun addTestSources() {
+        viewModelScope.launch(Dispatchers.IO) {
+            DevTools.addTestSources(app)
+            app.undo.show("Test wallet added. See Notes for the adb command.")
+        }
+    }
+
     fun simulate() {
         viewModelScope.launch(Dispatchers.IO) {
             DevTools.simulateMessages(app)

@@ -204,6 +204,8 @@ fun SettingsScreen(
             NavRow(Icons.Outlined.Bolt, "Load demo data", "Fills an empty ledger with the Figma sample data.", vm::loadDemo)
             Spacer(Modifier.height(12.dp))
             NavRow(Icons.Outlined.Bolt, "Simulate incoming messages", "Runs sample bank and wallet alerts through the real parser.", vm::simulate)
+            Spacer(Modifier.height(12.dp))
+            NavRow(Icons.Outlined.Bolt, "Add test sources", "Adds a Test wallet whose notifications (posted from adb) go through the real listener.", vm::addTestSources)
         }
 
         Spacer(Modifier.height(16.dp))

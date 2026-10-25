@@ -2,9 +2,26 @@ package com.example.hisaab.data.seed
 
 import com.example.hisaab.HisaabApplication
 import com.example.hisaab.data.capture.SourceCatalog
+import com.example.hisaab.data.model.SourceEntity
+import com.example.hisaab.data.model.SourceType
 
 /** Debug-build helpers for trying the capture pipeline without waiting for real bank messages. */
 object DevTools {
+    const val TEST_WALLET_ID = "test-wallet"
+    const val TEST_BANK_ID = "test-bank"
+
+    /**
+     * Adds sources the real listeners can be tested with. The test wallet is this app's own package, so a
+     * notification the debug receiver posts reaches it through the real notification listener; a test bank with [senderId] (for example a friend's phone number) receives real SMS from it.
+     */
+    suspend fun addTestSources(app: HisaabApplication, senderId: String? = null) {
+        val sources = listOfNotNull(
+            SourceEntity(TEST_WALLET_ID, "Test wallet", SourceType.WALLET, app.packageName),
+            senderId?.takeIf { it.isNotBlank() }?.let { SourceEntity(TEST_BANK_ID, "Test bank", SourceType.BANK, it.trim()) },
+        )
+        app.database.sourceDao().upsertAll(sources)
+    }
+
     /** Pushes sample messages through the real parser and processor, including a duplicate pair and an unreadable one. */
     suspend fun simulateMessages(app: HisaabApplication, now: Long = System.currentTimeMillis()) {
         val sources = listOf("hbl", "nayapay", "sadapay").mapNotNull { SourceCatalog.byId(it)?.toEntity() }

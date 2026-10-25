@@ -40,7 +40,7 @@ class CaptureProcessor(
                 val key = fingerprint(source.id, fingerprintSeed, text)
                 if (isReplayOfUnreadable(key)) return CaptureResult.REPLAY
                 rememberUnreadable(key)
-                return log(source, CaptureOutcome.UNREADABLE, "unreadable", CaptureResult.UNREADABLE, parsed, receivedAt)
+                return log(source, CaptureOutcome.UNREADABLE, if (fingerprintSeed.startsWith("sim-")) "unreadable · test message" else "unreadable", CaptureResult.UNREADABLE, parsed, receivedAt)
             }
             MessageKind.TRANSACTION -> Unit
         }

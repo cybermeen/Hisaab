@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hisaab.data.model.Categories
 import com.example.hisaab.ui.appViewModel
+import com.example.hisaab.ui.components.CategoryPicker
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.components.HisaabTopBar
 import com.example.hisaab.ui.components.PrimaryButton
@@ -84,40 +86,23 @@ fun EntryScreen(
 
     LaunchedEffect(vm.saved) { if (vm.saved) onDone() }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp)) {
         HisaabTopBar(if (vm.isEditing) "Edit expense" else "Add cash expense", onDone)
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Amount
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp)) {
-                Text("Amount", style = MaterialTheme.typography.labelMedium, color = InkMuted)
-                Text(
-                    "Rs " + (vm.amountText.ifEmpty { "0" }),
-                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                    color = if (vm.amountText.isEmpty()) InkMuted else InkNavy,
-                    modifier = Modifier.semantics { contentDescription = "Amount, ${vm.amountText.ifEmpty { "zero" }} rupees" },
-                )
-            }
-
+        // Amount
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp)) {
+            Text("Amount", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+            Text(
+                "Rs " + (vm.amountText.ifEmpty { "0" }),
+                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (vm.amountText.isEmpty()) InkMuted else InkNavy,
+                modifier = Modifier.semantics { contentDescription = "Amount, ${vm.amountText.ifEmpty { "zero" }} rupees" },
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Category grid: the main ones, then "More" for the rest
             Text("Category", style = MaterialTheme.typography.labelLarge, color = InkMuted)
-            var moreOpen by remember(vm.category) { mutableStateOf(vm.category in Categories.more) }
-            (Categories.main.map { it as String? } + listOf(null)).chunked(3).forEach { rowItems ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowItems.forEach { c ->
-                        if (c == null) CategoryTile("More", Icons.Outlined.MoreHoriz, moreOpen, Modifier.weight(1f), "Show more categories") { moreOpen = !moreOpen }
-                        else CategoryTile(c, categoryStyle(c).icon, vm.category == c, Modifier.weight(1f), "Choose $c") { vm.pickCategory(c) }
-                    }
-                    repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            if (moreOpen) {
-                Categories.more.chunked(3).forEach { rowItems ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rowItems.forEach { c -> CategoryTile(c, categoryStyle(c).icon, vm.category == c, Modifier.weight(1f), "Choose $c") { vm.pickCategory(c) } }
-                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
+            CategoryPicker(vm.category, vm::pickCategory)
 
             // Date and time
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -134,13 +119,12 @@ fun EntryScreen(
             }
 
             HisaabTextField(vm.note, { vm.note = it }, "Note (optional)", Modifier.fillMaxWidth())
+            vm.hint?.let {
+                if (vm.showHint) Text(it, style = MaterialTheme.typography.bodySmall, color = RedText)
+            }
+            Keypad(vm::press)
         }
 
-        Spacer(Modifier.height(8.dp))
-        vm.hint?.let {
-            if (vm.showHint) Text(it, style = MaterialTheme.typography.bodySmall, color = RedText, modifier = Modifier.padding(bottom = 6.dp))
-        }
-        Keypad(vm::press)
         Spacer(Modifier.height(8.dp))
         PrimaryButton("Save", vm::save)
         Spacer(Modifier.height(12.dp))
@@ -181,24 +165,6 @@ fun EntryScreen(
             dismissButton = { TextButton(onClick = { timePicker = false }) { Text("Cancel") } },
             text = { TimePicker(state = state) },
         )
-    }
-}
-
-@Composable
-private fun CategoryTile(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, label: String, onClick: () -> Unit) {
-    Column(
-        modifier
-            .heightIn(min = 64.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) TealTint else androidx.compose.ui.graphics.Color.White)
-            .border(if (selected) 2.dp else 1.dp, if (selected) Teal else FieldBorder, RoundedCornerShape(12.dp))
-            .clickable(role = Role.RadioButton, onClickLabel = label, onClick = onClick)
-            .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, null, tint = if (name == "More") InkNavy else categoryStyle(name).color, modifier = Modifier.size(22.dp))
-        Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
 
