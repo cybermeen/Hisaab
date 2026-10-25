@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.screens.home
 
+import com.example.hisaab.ui.components.CategoryBar
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hisaab.HisaabApplication
@@ -49,6 +50,8 @@ data class HomeUiState(
     val daysInMonth: Int = 30,
     val excluded: ExcludedTotal = ExcludedTotal(0, 0),
     val categories: List<CategoryRowData> = emptyList(),
+    /** Every category with spending, for the "Where your money went" bars at the bottom. */
+    val breakdown: List<CategoryBar> = emptyList(),
     val recent: List<TransactionRowData> = emptyList(),
     val captureStatus: CaptureStatus = CaptureStatus.NOT_SET_UP,
     val lastCaptureAt: Long? = null,
@@ -76,6 +79,16 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
 
     fun selectMonth(month: MonthRange) {
         selectedMonth.value = month
+    }
+
+    /** Sets, changes or (with null) removes one category's budget for the month on screen. */
+    fun setCategoryBudget(category: String, minor: Long?) {
+        val month = selectedMonth.value
+        viewModelScope.launch(Dispatchers.IO) {
+            val dao = app.database.budgetDao()
+            if (minor == null) dao.delete(month.key, category) else dao.upsert(BudgetEntity(month.key, category, minor))
+            app.undo.show(if (minor == null) "$category budget removed" else "$category budget set to ${com.example.hisaab.util.Money.format(minor)}")
+        }
     }
 
     fun dismissUnreadable() {
@@ -139,6 +152,7 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             daysInMonth = daysInMonth,
             excluded = excluded,
             categories = topCategories(categoryTotals, spent, budgets),
+            breakdown = breakdown(categoryTotals, spent, budgets),
             recent = recent.map { it.toRowData(sourceById, now) },
             captureStatus = capture.status.overall,
             lastCaptureAt = capture.lastAt,
@@ -149,6 +163,18 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
                 (used + Categories.all).distinct().take(Categories.all.size)
             },
         )
+    }
+
+    private fun breakdown(totals: List<CategoryTotal>, spent: Long, budgets: List<BudgetEntity>): List<CategoryBar> {
+        val overall = budgets.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor
+        return totals.groupBy { it.category ?: Categories.OTHER }
+            .mapValues { (_, rows) -> rows.sumOf { it.totalMinor } }
+            .filterValues { it > 0 }
+            .entries.sortedByDescending { it.value }
+            .map { (name, amount) ->
+                val own = budgets.firstOrNull { it.category == name }?.amountMinor
+                CategoryBar(name, amount, BudgetStatus.isNearLimit(amount, own, spent, overall), own)
+            }
     }
 
     /** The three biggest categories; the rest are on Insights. Missing categories count as Other. */

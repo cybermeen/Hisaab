@@ -7,6 +7,7 @@
     android:viewportHeight="108">
     <!-- A wallet with cards and a banknote peeking out, inside the 66dp safe zone. -->
 
+    <group android:scaleX="0.84" android:scaleY="0.84" android:pivotX="54" android:pivotY="54">
     <!-- Banknote -->
     <group android:pivotX="54" android:pivotY="44" android:rotation="-4">
         <path android:pathData="M36,26H72A3,3 0 0 1 75,29V50H33V29A3,3 0 0 1 36,26Z" android:fillColor="#FFB8F2D8" />
@@ -57,4 +58,5 @@
         </aapt:attr>
     </path>
     <path android:pathData="M74,61.5A2.5,2.5 0 1 1 74,66.5A2.5,2.5 0 1 1 74,61.5Z" android:fillColor="#FFC9FBEA" />
+    </group>
 </vector>

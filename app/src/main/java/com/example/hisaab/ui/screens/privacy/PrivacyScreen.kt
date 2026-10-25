@@ -120,8 +120,7 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
     val digital = sources.filter { it.type != SourceType.CASH }
     val hasInternet = remember { vm.hasInternetPermission }
 
-    ScreenColumn {
-        HisaabTopBar("Privacy Centre", onBack)
+    ScreenColumn(topBar = { HisaabTopBar("Privacy Centre", onBack) }) {
         val active = !paused && status.overall != CaptureStatus.DISCONNECTED
         StatusCard(
             good = active,

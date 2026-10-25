@@ -1,5 +1,14 @@
 package com.example.hisaab.ui.screens.insights
 
+import com.example.hisaab.data.insights.PatternDetector
+import com.example.hisaab.data.insights.Payment
+import com.example.hisaab.ui.components.CategoryBar
+import com.example.hisaab.ui.components.monthLabel
+import com.example.hisaab.ui.components.CategoryPie
+import com.example.hisaab.ui.components.CompareBar
+import com.example.hisaab.ui.components.DailyChart
+import com.example.hisaab.ui.components.DayPoint
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,20 +86,18 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.util.Calendar
 
-/** One bar of "Where your money went". [nearLimit] turns it berry instead of teal. */
-data class CategoryBar(val name: String, val amountMinor: Long, val nearLimit: Boolean, val budgetMinor: Long? = null)
-
 data class InsightsUiState(
     val loading: Boolean = true,
     val month: MonthRange = Months.containing(System.currentTimeMillis()),
     val spentMinor: Long = 0,
     val budgetMinor: Long? = null,
     val categories: List<CategoryBar> = emptyList(),
+    val daily: List<DayPoint> = emptyList(),
     val insights: List<Insight> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class InsightsViewModel(private val app: HisaabApplication) : ViewModel() {
+class InsightsViewModel(app: HisaabApplication) : ViewModel() {
     private val selected = MutableStateFlow(Months.containing(System.currentTimeMillis()))
     private val dao = app.database.transactionDao()
 
@@ -100,21 +107,30 @@ class InsightsViewModel(private val app: HisaabApplication) : ViewModel() {
             dao.observeSpent(month.start, month.end),
             dao.observeCategoryTotals(month.start, month.end),
             dao.observeCategoryTotals(previous.start, previous.end),
-            dao.observeVisibleBetween(month.start, month.end),
+            dao.observeVisibleBetween(month.start - HISTORY_MS, month.end),
             app.database.budgetDao().observeForMonth(month.key),
-        ) { spent, totals, previousTotals, rows, budgets ->
+        ) { spent, totals, previousTotals, history, budgets ->
+            val rows = history.filter { it.occurredAt >= month.start }
             val overall = budgets.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor
             val byCategory = totals.toMap()
             val previousByCategory = previousTotals.toMap()
             val largest = rows.filter { it.status == TxnStatus.CONFIRMED && !it.isTransfer && it.direction == Direction.DEBIT }.maxByOrNull { it.amountMinor }
             val daysInMonth = Calendar.getInstance().apply { timeInMillis = month.start }.getActualMaximum(Calendar.DAY_OF_MONTH)
             val isCurrent = month.key == Months.containing(System.currentTimeMillis()).key
+            val counted = history.filter { it.status == TxnStatus.CONFIRMED && !it.isTransfer && it.direction == Direction.DEBIT }
+            val payments = counted.map { Payment(it.merchant, it.category, it.amountMinor, it.occurredAt) }
+            val asOf = if (isCurrent) System.currentTimeMillis() else month.end - 1
+            val daily = counted.filter { it.occurredAt >= month.start }
+                .groupBy { Calendar.getInstance().apply { timeInMillis = it.occurredAt }.get(Calendar.DAY_OF_MONTH) }
+                .map { (day, list) -> DayPoint(day, list.sumOf { it.amountMinor }) }
+                .sortedBy { it.day }
             val current = MonthFigures(spent, byCategory, largest?.amountMinor ?: 0, largest?.merchant)
             InsightsUiState(
                 loading = false,
                 month = month,
                 spentMinor = spent,
                 budgetMinor = overall,
+                daily = daily,
                 categories = byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { (name, amount) ->
                     val own = budgets.firstOrNull { it.category == name }?.amountMinor
                     CategoryBar(name, amount, BudgetStatus.isNearLimit(amount, own, spent, overall), own)
@@ -125,6 +141,8 @@ class InsightsViewModel(private val app: HisaabApplication) : ViewModel() {
                     overall,
                     if (isCurrent) Calendar.getInstance().get(Calendar.DAY_OF_MONTH) else daysInMonth,
                     daysInMonth,
+                    PatternDetector.recurring(payments, month.start),
+                    PatternDetector.weeklySpikes(payments, asOf),
                 ),
             )
         }
@@ -132,14 +150,8 @@ class InsightsViewModel(private val app: HisaabApplication) : ViewModel() {
 
     fun selectMonth(month: MonthRange) { selected.value = month }
 
-    /** Sets, changes or (with null) removes one category's budget for the month on screen. */
-    fun setCategoryBudget(category: String, minor: Long?) {
-        val month = selected.value
-        viewModelScope.launch(Dispatchers.IO) {
-            val dao = app.database.budgetDao()
-            if (minor == null) dao.delete(month.key, category) else dao.upsert(BudgetEntity(month.key, category, minor))
-            app.undo.show(if (minor == null) "$category budget removed" else "$category budget set to ${Money.format(minor)}")
-        }
+    private companion object {
+        const val HISTORY_MS = 100L * 24 * 60 * 60 * 1000
     }
 
     private fun List<CategoryTotal>.toMap() = associate { (it.category ?: Categories.OTHER) to it.totalMinor }
@@ -149,42 +161,20 @@ class InsightsViewModel(private val app: HisaabApplication) : ViewModel() {
 @Composable
 fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel = appViewModel { _, app -> InsightsViewModel(app) }) {
     val state by vm.uiState.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf<CategoryBar?>(null) }
-    ScreenColumn {
-        HisaabTopBar("Insights", null, trailing = { MonthPickerButton(state.month, vm::selectMonth) })
-        SpentCard(state, onClick = { onBudget(state.month.key) })
+    ScreenColumn(topBar = { HisaabTopBar("Insights", null, trailing = { MonthPickerButton(state.month, vm::selectMonth, onDark = true) }) }) {
         if (state.categories.isEmpty() && !state.loading) {
+            SpentCard(state, onClick = { onBudget(state.month.key) })
             Spacer(Modifier.height(12.dp))
             InfoBox("Nothing counted in this month yet. Insights appear once there is some spending.")
             return@ScreenColumn
         }
+        DailyChart("Daily spending · ${monthLabel(state.month)}", state.daily)
+        Spacer(Modifier.height(12.dp))
+        SpentCard(state, onClick = { onBudget(state.month.key) })
         Spacer(Modifier.height(16.dp))
         Text("Where your money went", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
-        val largest = state.categories.maxOfOrNull { it.amountMinor } ?: 1L
-        state.categories.forEach { bar ->
-            val style = categoryStyle(bar.name)
-            val color = if (bar.nearLimit) Berry else Teal
-            val amount = formatMoney(bar.amountMinor)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClickLabel = "Set ${bar.name} budget") { editing = bar }
-                    .semantics(mergeDescendants = true) { if (bar.nearLimit) contentDescription = "${bar.name}, $amount, close to the budget limit" },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(style.icon, null, tint = color, modifier = Modifier.size(20.dp))
-                Column(Modifier.weight(1f)) {
-                    Row {
-                        Text(name(bar), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Text(amount + (bar.budgetMinor?.let { " of ${formatMoney(it)}" } ?: ""), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(TrackGrey)) {
-                        Box(Modifier.fillMaxWidth(bar.amountMinor.toFloat() / largest).height(8.dp).clip(RoundedCornerShape(4.dp)).background(color))
-                    }
-                }
-            }
-        }
+        Card(border = true) { CategoryPie(state.categories, Modifier.padding(16.dp)) }
         Spacer(Modifier.height(16.dp))
         Text("Things worth knowing", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
@@ -195,50 +185,7 @@ fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel =
         }
         Spacer(Modifier.height(16.dp))
     }
-    editing?.let { bar ->
-        CategoryBudgetDialog(bar, onDismiss = { editing = null }, onSave = { vm.setCategoryBudget(bar.name, it); editing = null })
-    }
 }
-
-/** Set, change or remove one category's budget for the month, straight from its bar. */
-@Composable
-private fun CategoryBudgetDialog(bar: CategoryBar, onDismiss: () -> Unit, onSave: (Long?) -> Unit) {
-    var text by remember { mutableStateOf(bar.budgetMinor?.let(Money::toInput) ?: "") }
-    var error by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${bar.name} budget") },
-        text = {
-            Column {
-                Text("Spent so far: ${formatMoney(bar.amountMinor)}", style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(8.dp))
-                HisaabTextField(
-                    value = text,
-                    onValueChange = { text = it.filter { c -> c.isDigit() || c == '.' }; error = false },
-                    placeholder = "e.g. 8000",
-                    leading = null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (error) Text("Enter an amount above zero", style = MaterialTheme.typography.bodySmall, color = RedText, modifier = Modifier.padding(top = 6.dp))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val minor = Money.parseToMinor(text)
-                if (minor == null || minor <= 0) error = true else onSave(minor)
-            }) { Text("Save") }
-        },
-        dismissButton = {
-            Row {
-                if (bar.budgetMinor != null) TextButton(onClick = { onSave(null) }) { Text("Remove", color = RedText) }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-            }
-        },
-    )
-}
-
-private fun name(bar: CategoryBar) = if (bar.nearLimit) "${bar.name} · close to limit" else bar.name
 
 /** Tapping the card edits the month's budget, the same screen Settings opens. */
 @Composable
@@ -275,6 +222,17 @@ private fun InsightCard(insight: Insight) {
                 Text(insight.headline, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             }
             Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
+            insight.compare?.let { Spacer(Modifier.height(6.dp)); CompareBar(it) }
+            insight.monthsSeen?.let { n ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    (n - 2..n).forEach { m ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(Teal))
+                            Text("Month $m", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                        }
+                    }
+                }
+            }
             TextButton(onClick = { showWhy = !showWhy }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (showWhy) "Hide" else "Why am I seeing this?", color = Teal)
             }

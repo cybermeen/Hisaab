@@ -10,12 +10,18 @@ data class MonthFigures(
     val largestMerchant: String? = null,
 )
 
+/** Two amounts drawn as one overlapping bar: the first is the current figure, the second what it is compared with. */
+data class InsightCompare(val firstLabel: String, val firstMinor: Long, val secondLabel: String, val secondMinor: Long)
+
 data class Insight(
     val id: String,
     val headline: String,
     val detail: String,
     /** Answers "Why am I seeing this?" in plain words (explainability). */
     val why: String,
+    val compare: InsightCompare? = null,
+    /** For a recurring payment: how many months in a row it has been seen. */
+    val monthsSeen: Int? = null,
 )
 
 /**
@@ -29,6 +35,8 @@ object InsightsEngine {
         budgetMinor: Long?,
         dayOfMonth: Int,
         daysInMonth: Int,
+        recurring: List<Recurring> = emptyList(),
+        spikes: List<Spike> = emptyList(),
     ): List<Insight> {
         val out = mutableListOf<Insight>()
 
@@ -83,8 +91,31 @@ object InsightsEngine {
                     "$name is up $percent% on last month",
                     "${Money.format(now)} this month, ${Money.format(before)} last month.",
                     "We compared each category with the same category last month and show the largest increase of 20% or more (last month at least Rs 100).",
+                    compare = InsightCompare("This month", now, "Last month", before),
                 )
             }
+        }
+
+        // 3b. A category that ran well above its usual week (bills included).
+        spikes.take(2).forEach { spike ->
+            out += Insight(
+                "spike_${spike.category}",
+                "${spike.category} spiked last week",
+                "${Money.format(spike.lastWeekMinor)} in seven days against a usual ${Money.format(spike.usualWeekMinor)}.",
+                "We compared the last seven days in this category with its average week over the four weeks before, and speak up at 1.5 times usual or more, at least Rs 500 higher.",
+                compare = InsightCompare("Last 7 days", spike.lastWeekMinor, "Usual week", spike.usualWeekMinor),
+            )
+        }
+
+        // 3c. A payment that has started repeating every month.
+        recurring.take(2).forEach { r ->
+            out += Insight(
+                "recurring_${r.merchant}",
+                "New recurring payment detected",
+                "${Money.format(r.amountMinor)} to ${r.merchant}, seen ${r.months} months in a row.",
+                "The same merchant charged within 10% of the same amount in ${r.months} consecutive months, the latest in the month you are viewing.",
+                monthsSeen = r.months,
+            )
         }
 
         // 4. The single biggest expense.

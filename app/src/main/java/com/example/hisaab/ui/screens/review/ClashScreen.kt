@@ -61,8 +61,7 @@ fun ClashScreen(groupId: String, onBack: () -> Unit, vm: ClashViewModel = appVie
     var seen = group.isNotEmpty()
     LaunchedEffect(group.isEmpty()) { if (group.isEmpty() && seen) onBack() }
 
-    ScreenColumn {
-        HisaabTopBar("Possible duplicate", onBack)
+    ScreenColumn(topBar = { HisaabTopBar("Possible duplicate", onBack) }) {
         if (group.isEmpty()) {
             Text("Nothing to compare here.", color = InkMuted)
             return@ScreenColumn

@@ -50,7 +50,7 @@ fun monthLabel(range: MonthRange): String = SimpleDateFormat("MMMM yyyy", Locale
 
 /** A month name with a down arrow. Tapping it opens [MonthPickerDialog]. Used by Home, Transactions and Insights. */
 @Composable
-fun MonthPickerButton(selected: MonthRange, onPick: (MonthRange) -> Unit, modifier: Modifier = Modifier) {
+fun MonthPickerButton(selected: MonthRange, onPick: (MonthRange) -> Unit, modifier: Modifier = Modifier, onDark: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
@@ -59,8 +59,9 @@ fun MonthPickerButton(selected: MonthRange, onPick: (MonthRange) -> Unit, modifi
             .semantics { contentDescription = "Month: ${monthLabel(selected)}. Tap to change." },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(monthLabel(selected), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
-        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
+        val tint = if (onDark) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface
+        Text(monthLabel(selected), style = MaterialTheme.typography.labelLarge, color = tint, maxLines = 1, softWrap = false)
+        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = tint)
     }
     if (open) MonthPickerDialog(selected, onDismiss = { open = false }, onPick = { open = false; onPick(it) })
 }

@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.components
 
+import com.example.hisaab.ui.theme.BarDark
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -118,37 +119,43 @@ private fun ButtonBody(
     }
 }
 
+/** The dark-teal title bar from the v2 designs. Everything on it is white so it stays readable. */
 @Composable
 fun HisaabTopBar(title: String, onBack: (() -> Unit)?, trailing: (@Composable () -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(BarDark)
             .heightIn(min = 64.dp)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
             }
         } else {
             Spacer(Modifier.width(12.dp))
         }
-        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Color.White, modifier = Modifier.weight(1f))
         if (trailing != null) Box(Modifier.padding(end = 12.dp)) { trailing() }
     }
 }
 
-/** A scrolling screen body with the standard side padding. */
+/** A screen with an optional fixed [topBar] and a scrolling body with the standard side padding. */
 @Composable
-fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = ScreenPadding),
-        content = content,
-    )
+fun ScreenColumn(modifier: Modifier = Modifier, topBar: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxSize()) {
+        topBar?.invoke()
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = ScreenPadding),
+            content = content,
+        )
+    }
 }
 
 @Composable

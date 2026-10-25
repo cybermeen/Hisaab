@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -111,9 +112,9 @@ class UiFlowTest {
     }
 
     @Test
-    fun tappingACategoryBarOffersItsBudget() {
-        rule.onNodeWithText("Insights").performClick()
-        rule.onAllNodesWithText("Food").onFirst().performClick()
+    fun tappingACategoryBarOnHomeOffersItsBudget() {
+        rule.onNodeWithText("Where your money went").performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Food").onLast().performScrollTo().performClick()
         rule.onNodeWithText("Food budget").assertIsDisplayed()
         rule.onNode(hasSetTextAction()).performTextClearance()
         rule.onNode(hasSetTextAction()).performTextInput("8000")
@@ -122,6 +123,15 @@ class UiFlowTest {
         val month = Months.containing(System.currentTimeMillis()).key
         val saved = runBlocking { app.database.budgetDao().observeForMonth(month).first() }
         assertEquals(800_000L, saved.first { it.category == "Food" }.amountMinor)
+    }
+
+    @Test
+    fun insightsShowChartPieAndDetectedPatterns() {
+        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithText("Daily spending", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Where your money went").performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("New recurring payment detected").onFirst().performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("spiked last week", substring = true).onFirst().performScrollTo().assertIsDisplayed()
     }
 
     @Test

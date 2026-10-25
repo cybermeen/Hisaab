@@ -79,7 +79,7 @@ fun ReviewScreen(
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 InfoBox(
-                    "${state.items.size} items (${formatMoney(state.totalMinor)}) are not counted in your total until you decide. Swipe right to confirm.",
+                    "${state.items.size} items (${formatMoney(state.totalMinor)}) are not counted in your total until you decide. Confirm each one or mark it not yours.",
                 )
             }
             items(state.items, key = { it.txnId }) { txn ->
@@ -95,41 +95,22 @@ private fun ReviewCard(txn: TransactionEntity, state: ReviewUiState, vm: ReviewV
     val isDuplicate = txn.status == TxnStatus.POSSIBLE_DUPLICATE
     var picked by remember(txn.txnId) { mutableStateOf<String?>(null) }
     val needsCategory = txn.category == null && picked == null
-    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
-        // Swiping confirms only when nothing is missing; otherwise the card stays and asks for the category.
-        if (value == SwipeToDismissBoxValue.StartToEnd && !isDuplicate && !needsCategory) {
-            vm.confirm(txn, picked)
-        }
-        false
-    })
-    SwipeToDismissBox(
-        state = dismiss,
-        enableDismissFromEndToStart = false,
-        enableDismissFromStartToEnd = !isDuplicate,
-        backgroundContent = {
-            Row(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(GreenSoft).padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Check, null, tint = GreenText)
-                Text("  Confirm", color = GreenText, fontWeight = FontWeight.SemiBold)
-            }
-        },
-    ) {
-        Card(border = true) {
-            TransactionRow(txn.toRowData(state.sources))
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(txn.reviewReason?.hint ?: "Check this before it is counted.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                if (isDuplicate) {
-                    PrimaryButton("Compare", { onCompare(txn.groupId ?: txn.txnId) })
-                    DangerButton("Not mine", { vm.notMine(txn) }, soft = true)
-                } else {
-                    if (txn.category == null) {
-                        Text("Choose a category", style = MaterialTheme.typography.labelMedium, color = InkMuted)
-                        CategoryPicker(picked, { picked = it })
-                    }
-                    PrimaryButton("Confirm", { vm.confirm(txn, picked) }, enabled = !needsCategory)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryButton("Edit", { onEdit(txn.txnId) }, Modifier.weight(1f))
-                        DangerButton("Not mine", { vm.notMine(txn) }, Modifier.weight(1f), soft = true)
-                    }
+    Card(border = true) {
+        TransactionRow(txn.toRowData(state.sources))
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(txn.reviewReason?.hint ?: "Check this before it is counted.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            if (isDuplicate) {
+                PrimaryButton("Compare", { onCompare(txn.groupId ?: txn.txnId) })
+                DangerButton("Not mine", { vm.notMine(txn) }, soft = true)
+            } else {
+                if (txn.category == null) {
+                    Text("Choose a category", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                    CategoryPicker(picked, { picked = it })
+                }
+                PrimaryButton("Confirm", { vm.confirm(txn, picked) }, enabled = !needsCategory)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton("Edit", { onEdit(txn.txnId) }, Modifier.weight(1f))
+                    DangerButton("Not mine", { vm.notMine(txn) }, Modifier.weight(1f), soft = true)
                 }
             }
         }

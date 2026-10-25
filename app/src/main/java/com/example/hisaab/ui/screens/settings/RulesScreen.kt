@@ -82,8 +82,7 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
     editing?.let { rule ->
         EditRuleDialog(rule, onDismiss = { editing = null }, onSave = { merchant, category -> vm.update(rule, merchant, category); editing = null })
     }
-    ScreenColumn {
-        HisaabTopBar("Category rules", onBack)
+    ScreenColumn(topBar = { HisaabTopBar("Category rules", onBack) }) {
         Text(
             "When you change a category, Hisaab can remember it for future transactions from the same merchant. Existing transactions are never changed by a rule.",
             style = MaterialTheme.typography.bodySmall,

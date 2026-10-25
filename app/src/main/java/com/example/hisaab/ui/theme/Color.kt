@@ -32,3 +32,6 @@ val GreenSoft = Color(0xFFE2F4EA)
 val ScreenBackground = Color(0xFFF4F7FB)
 val Surface = Color(0xFFFFFFFF)
 val Outline = Color(0xFFE3E8EF)
+
+/** Title bars and the bottom bar in the v2 designs. */
+val BarDark = Color(0xFF0B3F42)

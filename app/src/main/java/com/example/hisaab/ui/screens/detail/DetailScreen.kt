@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.screens.detail
 
+import com.example.hisaab.ui.components.HeroCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -81,8 +82,7 @@ fun DetailScreen(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val txn = state.txn
     if (txn == null) {
-        ScreenColumn {
-            HisaabTopBar("Transaction", onBack)
+        ScreenColumn(topBar = { HisaabTopBar("Transaction", onBack) }) {
             if (!state.loading) Text("This transaction no longer exists.", color = InkMuted)
         }
         return
@@ -93,19 +93,22 @@ fun DetailScreen(
     val clipboard = LocalClipboardManager.current
     val style = categoryStyle(txn.category)
 
-    ScreenColumn {
+    ScreenColumn(topBar = {
         HisaabTopBar("Transaction", onBack, trailing = if (txn.channel.name == "MANUAL") {
-            { TextButton(onClick = { onEdit(txn.txnId) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Edit", color = Teal) } }
+            { TextButton(onClick = { onEdit(txn.txnId) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Edit", color = androidx.compose.ui.graphics.Color.White) } }
         } else null)
-
-        Card(border = true) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(txn.merchant, style = MaterialTheme.typography.titleMedium)
+    }) {
+        Spacer(Modifier.height(12.dp))
+        HeroCard(padding = 20.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val amount = formatMoney(txn.amountMinor)
                 Text(
                     if (txn.direction == Direction.CREDIT) "+$amount" else amount,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                    color = androidx.compose.ui.graphics.Color.White,
                 )
+                Text(txn.merchant, style = MaterialTheme.typography.titleMedium, color = androidx.compose.ui.graphics.Color.White)
+                Text(detailDateTime(txn.occurredAt), style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (txn.status) {
                         TxnStatus.UNCLEAR -> StatusPill(txn.reviewReason?.label ?: "Needs review", PillKind.Warning)
@@ -117,7 +120,7 @@ fun DetailScreen(
                     if (txn.isTransfer) StatusPill("Transfer", PillKind.Neutral)
                 }
                 if (txn.status == TxnStatus.UNCLEAR || txn.status == TxnStatus.POSSIBLE_DUPLICATE) {
-                    Text("Not counted in your total yet.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                    Text("Not counted in your total yet.", style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White)
                 }
             }
         }

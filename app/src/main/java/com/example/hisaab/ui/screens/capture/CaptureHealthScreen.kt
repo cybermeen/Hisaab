@@ -111,8 +111,7 @@ fun CaptureHealthScreen(onBack: () -> Unit, vm: CaptureHealthViewModel = appView
     val nameById = sources.associate { it.id to it.displayName }
     val monthLabel = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date())
 
-    ScreenColumn {
-        HisaabTopBar("Capture health and sources", onBack)
+    ScreenColumn(topBar = { HisaabTopBar("Capture health and sources", onBack) }) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Sources", style = MaterialTheme.typography.titleMedium)
             Text(monthLabel, style = MaterialTheme.typography.bodySmall, color = InkMuted)

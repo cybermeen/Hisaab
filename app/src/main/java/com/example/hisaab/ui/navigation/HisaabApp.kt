@@ -1,5 +1,16 @@
 package com.example.hisaab.ui.navigation
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
+import com.example.hisaab.ui.theme.TealMint
+import com.example.hisaab.ui.theme.BarDark
+import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -119,11 +130,23 @@ fun HisaabApp() {
     // Permissions can change in Android's settings while Hisaab is in the background; check again on return.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { app.captureMonitor.refresh() }
 
+    // Screens with the dark title bar extend it under the status bar; Home and setup stay light.
+    val route = currentDestination?.route
+    val darkTop = route != null && route != TopLevelDestination.Home.route && !route.startsWith("onboarding/")
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !darkTop
+        controller.isAppearanceLightNavigationBars = false
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                NavigationBar(containerColor = BarDark) {
                     TopLevelDestination.entries.forEach { destination ->
                         val selected = currentDestination?.hierarchy?.any { it.route == destination.route } == true
                         NavigationBarItem(
@@ -132,11 +155,11 @@ fun HisaabApp() {
                             icon = { Icon(destination.icon, contentDescription = destination.label) },
                             label = { Text(destination.label, style = MaterialTheme.typography.labelMedium) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedIconColor = BarDark,
+                                selectedTextColor = TealMint,
+                                indicatorColor = TealMint,
+                                unselectedIconColor = Color.White.copy(alpha = 0.78f),
+                                unselectedTextColor = Color.White.copy(alpha = 0.78f),
                             ),
                         )
                     }
@@ -158,6 +181,10 @@ fun HisaabApp() {
                 )
             }
         }
+    }
+    if (darkTop) {
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(BarDark))
+    }
     }
 }
 

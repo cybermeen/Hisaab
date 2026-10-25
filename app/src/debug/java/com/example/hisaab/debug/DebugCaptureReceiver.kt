@@ -27,6 +27,7 @@ class DebugCaptureReceiver : BroadcastReceiver() {
                         val result = app.captureEngine.onSms(intent.getStringExtra("sender"), intent.getStringExtra("body").orEmpty(), System.currentTimeMillis())
                         android.util.Log.i(TAG, "sms -> $result")
                     }
+                    ACTION_DEMO -> com.example.hisaab.data.seed.DemoData.seedIfEmpty(app.database)
                     ACTION_NOTIFY -> postWalletAlert(context, intent.getStringExtra("body").orEmpty())
                     ACTION_TEST_SOURCES -> DevTools.addTestSources(app, intent.getStringExtra("sender"))
                 }
@@ -48,6 +49,7 @@ class DebugCaptureReceiver : BroadcastReceiver() {
     }
 
     private companion object {
+        const val ACTION_DEMO = "com.example.hisaab.DEBUG_DEMO"
         const val CHANNEL = "debug_wallet"
         const val ACTION_NOTIFY = "com.example.hisaab.DEBUG_NOTIFY"
         const val TAG = "HisaabDebug"

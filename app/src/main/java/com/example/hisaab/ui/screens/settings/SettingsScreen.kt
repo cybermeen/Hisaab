@@ -103,8 +103,7 @@ fun SettingsScreen(
     val monthLabel = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date()) }
     val overall = budgets.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor
 
-    ScreenColumn {
-        HisaabTopBar("Settings", onBack = null)
+    ScreenColumn(topBar = { HisaabTopBar("Settings", onBack = null) }) {
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CaptureStatusChip(status.overall, captureStatusText(status.overall, lastCaptureAt), onClick = onCaptureHealth)

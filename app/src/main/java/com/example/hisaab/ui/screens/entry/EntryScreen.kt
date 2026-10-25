@@ -86,8 +86,10 @@ fun EntryScreen(
 
     LaunchedEffect(vm.saved) { if (vm.saved) onDone() }
 
-    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxWidth().imePadding()) {
         HisaabTopBar(if (vm.isEditing) "Edit expense" else "Add cash expense", onDone)
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
         // Amount
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp)) {
             Text("Amount", style = MaterialTheme.typography.labelMedium, color = InkMuted)
@@ -128,6 +130,7 @@ fun EntryScreen(
         Spacer(Modifier.height(8.dp))
         PrimaryButton("Save", vm::save)
         Spacer(Modifier.height(12.dp))
+        }
     }
 
     if (datePicker) {

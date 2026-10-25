@@ -1,5 +1,8 @@
 package com.example.hisaab
 
+import com.example.hisaab.ui.theme.BarDark
+import androidx.compose.ui.graphics.toArgb
+import androidx.activity.SystemBarStyle
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,7 +25,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The bottom bar is dark teal, so the system navigation bar behind it is dark too (older phones paint a light scrim otherwise).
+        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.dark(BarDark.toArgb()))
         val app = application as HisaabApplication
         setContent {
             val showPaisa by app.settings.showPaisa.collectAsStateWithLifecycle()

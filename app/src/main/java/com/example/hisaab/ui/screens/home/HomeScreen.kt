@@ -1,5 +1,9 @@
 package com.example.hisaab.ui.screens.home
 
+import com.example.hisaab.ui.components.CategoryBars
+import com.example.hisaab.ui.components.CategoryBudgetDialog
+import com.example.hisaab.ui.components.HeroCard
+import com.example.hisaab.ui.components.CategoryBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,10 +80,6 @@ import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.ui.theme.TealMint
 import com.example.hisaab.util.MonthRange
 
-private val CardDark = Color(0xFF0B6670)
-private val CardMid = Color(0xFF1B8A8D)
-private val CardGlow = Color(0xFF86E0CE)
-private val CardSwoosh = Color(0xFF04363B)
 
 @Composable
 fun HomeScreen(
@@ -94,6 +95,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showAdd by rememberSaveable { mutableStateOf(false) }
+    var editingBudget by remember { mutableStateOf<CategoryBar?>(null) }
     val showEmpty = !state.loading && !state.hasAnyTransactions && state.isCurrentMonth
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -134,6 +136,16 @@ fun HomeScreen(
                 CategorySection(state, onSeeAll = onTotalClick)
                 Spacer(Modifier.height(20.dp))
                 RecentSection(state, onViewAllClick, onTransactionClick)
+                if (state.breakdown.isNotEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+                    Text("Where your money went", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    CategoryBars(
+                        state.breakdown,
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 8.dp),
+                        onClick = { editingBudget = it },
+                    )
+                }
                 Spacer(Modifier.height(96.dp)) // room for the floating button
             }
         }
@@ -149,6 +161,10 @@ fun HomeScreen(
         ) {
             Icon(Icons.Filled.Add, contentDescription = "Add a cash expense")
         }
+    }
+
+    editingBudget?.let { bar ->
+        CategoryBudgetDialog(bar, onDismiss = { editingBudget = null }, onSave = { viewModel.setCategoryBudget(bar.name, it); editingBudget = null })
     }
 
     if (showAdd) {
@@ -204,15 +220,9 @@ private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit, onClick: ()
         append("Total spent $spent")
         if (budget != null) append(" of ${formatMoney(budget)} budget")
     }
-    val shape = RoundedCornerShape(24.dp)
-    Column(
+    HeroCard(
         modifier = Modifier
-            .fillMaxWidth()
-            .shadow(12.dp, shape, ambientColor = CardDark, spotColor = CardDark)
-            .clip(shape)
-            .glossyTealBackground()
             .clickable(role = Role.Button, onClickLabel = "Open insights", onClick = onClick)
-            .padding(20.dp)
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
         Text(
@@ -264,59 +274,6 @@ private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit, onClick: ()
             }
         }
     }
-}
-
-/**
- * The Total spent card's finish from the Figma: dark teal at the bottom-left rising to the top-right,
- * a bright mint glow in the top-right corner, a glassy sheen, a darker curved swoosh and a light rim.
- */
-private fun Modifier.glossyTealBackground(): Modifier = drawBehind {
-    drawRect(
-        Brush.linearGradient(
-            listOf(CardDark, CardMid),
-            start = Offset(0f, size.height),
-            end = Offset(size.width, 0f),
-        )
-    )
-    drawRect(
-        Brush.radialGradient(
-            listOf(CardGlow.copy(alpha = 0.95f), CardGlow.copy(alpha = 0f)),
-            center = Offset(size.width, 0f),
-            radius = size.width * 0.62f,
-        )
-    )
-    drawRect(
-        Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-            start = Offset(size.width, 0f),
-            end = Offset(size.width * 0.4f, size.height * 0.8f),
-        )
-    )
-    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent), endY = size.height * 0.25f))
-    val swoosh = Path().apply {
-        moveTo(size.width, size.height * 0.42f)
-        quadraticTo(size.width * 0.93f, size.height * 0.92f, size.width * 0.68f, size.height)
-        lineTo(size.width, size.height)
-        close()
-    }
-    drawPath(swoosh, CardSwoosh.copy(alpha = 0.34f))
-    val swooshEdge = Path().apply {
-        moveTo(size.width, size.height * 0.42f)
-        quadraticTo(size.width * 0.93f, size.height * 0.92f, size.width * 0.68f, size.height)
-    }
-    drawPath(swooshEdge, Color.White.copy(alpha = 0.14f), style = Stroke(width = 1.5.dp.toPx()))
-    val inset = 0.5.dp.toPx()
-    drawRoundRect(
-        Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.04f), Color.White.copy(alpha = 0.30f)),
-            start = Offset(0f, 0f),
-            end = Offset(size.width, size.height),
-        ),
-        topLeft = Offset(inset, inset),
-        size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2),
-        cornerRadius = CornerRadius(24.dp.toPx()),
-        style = Stroke(width = 1.dp.toPx()),
-    )
 }
 
 /** Big rupee amount with the paisa a little smaller, e.g. "Rs 18,420" + ".00". */
@@ -383,7 +340,7 @@ private fun CategorySection(state: HomeUiState, onSeeAll: () -> Unit) {
     ) {
         state.categories.forEach { row ->
             val style = categoryStyle(row.name)
-            val accent = if (row.nearLimit) Berry else Teal
+            val accent = if (row.nearLimit) Berry else style.color
             val amount = formatMoney(row.amountMinor)
             val percent = (row.share * 100).toInt()
             Row(

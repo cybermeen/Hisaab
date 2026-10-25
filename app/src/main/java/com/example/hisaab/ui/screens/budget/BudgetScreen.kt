@@ -1,5 +1,8 @@
 package com.example.hisaab.ui.screens.budget
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import com.example.hisaab.ui.components.HeroCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -98,9 +101,25 @@ fun BudgetScreen(monthKey: String?, onBack: () -> Unit, vm: BudgetViewModel = ap
     }
     val overall = Money.parseToMinor(overallText)?.takeIf { it > 0 }
     val allocated = Categories.all.sumOf { c -> Money.parseToMinor(categoryText[c] ?: "")?.takeIf { it > 0 } ?: 0L }
-    ScreenColumn {
-        HisaabTopBar("Monthly budget", onBack)
-        Text("How much do you plan to spend in ${monthLabel(vm.month)}?", style = MaterialTheme.typography.bodyLarge)
+    ScreenColumn(topBar = { HisaabTopBar("Monthly budget", onBack) }) {
+        Spacer(Modifier.height(12.dp))
+        HeroCard {
+            Text("OVERALL BUDGET · ${monthLabel(vm.month)}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.9f))
+            Text(overall?.let { Money.format(it) } ?: "Not set", style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
+            val left = (overall ?: 0L) - allocated
+            Text(
+                when {
+                    overall == null && allocated > 0 -> "Allocated to categories: ${Money.format(allocated)}"
+                    overall == null -> "Enter an amount below"
+                    left >= 0 -> "Unallocated: ${Money.format(left)} of ${Money.format(overall)}"
+                    else -> "Over-allocated by ${Money.format(-left)}"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("How much do you plan to spend?", style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(12.dp))
         HisaabTextField(
             value = overallText,
@@ -126,17 +145,6 @@ fun BudgetScreen(monthKey: String?, onBack: () -> Unit, vm: BudgetViewModel = ap
                     modifier = Modifier.weight(1f),
                 )
             }
-        }
-        if (overall != null) {
-            val left = overall - allocated
-            Text(
-                if (left >= 0) "Unallocated: ${Money.format(left)} of ${Money.format(overall)}" else "Over-allocated by ${Money.format(-left)}",
-                style = MaterialTheme.typography.titleSmall,
-                color = if (left >= 0) InkNavy else RedText,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-        } else if (allocated > 0) {
-            Text("Allocated to categories: ${Money.format(allocated)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 4.dp))
         }
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = RedText, modifier = Modifier.padding(bottom = 6.dp)) }
         InfoBox("A budget is a guide. Hisaab will show how you are doing against it, but it never stops you from spending.")
