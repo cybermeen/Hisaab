@@ -25,8 +25,8 @@ fun categoryStyle(category: String?): CategoryStyle = when (category) {
     Categories.TRANSPORT -> style(Icons.Outlined.DirectionsCar, Color(0xFF3F7FDB))
     Categories.BILLS -> style(Icons.Outlined.Receipt, Color(0xFF8A63D2))
     Categories.SHOPPING -> style(Icons.Outlined.ShoppingBag, Color(0xFFE0629C))
-    Categories.HEALTHCARE -> style(Icons.Outlined.LocalHospital, Color(0xFF3DAE74))
+    Categories.HEALTHCARE -> style(Icons.Outlined.LocalHospital, Color(0xFF6DB33F))
     Categories.SUBSCRIPTIONS -> style(Icons.Outlined.Autorenew, Color(0xFFD9A71F))
-    Categories.ENTERTAINMENT -> style(Icons.Outlined.Movie, Color(0xFF29A8C2))
-    else -> style(Icons.Outlined.MoreHoriz, Color(0xFF8C97A8))
+    Categories.ENTERTAINMENT -> style(Icons.Outlined.Movie, Color(0xFF1B8794))
+    else -> style(Icons.Outlined.MoreHoriz, Color(0xFFA9714F))
 }

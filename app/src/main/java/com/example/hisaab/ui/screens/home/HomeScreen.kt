@@ -184,7 +184,7 @@ private fun Header(state: HomeUiState, onMonthSelected: (MonthRange) -> Unit) {
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(AppIcons.Wallet, contentDescription = null, tint = InkNavy, modifier = Modifier.size(28.dp))
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.hisaab.R.drawable.ic_logo_wallet), contentDescription = null, modifier = Modifier.size(width = 40.dp, height = 34.dp))
         Spacer(Modifier.width(8.dp))
         Text("Hisaab", style = MaterialTheme.typography.headlineMedium, color = Teal)
         Spacer(Modifier.weight(1f))
@@ -340,15 +340,16 @@ private fun CategorySection(state: HomeUiState, onSeeAll: () -> Unit) {
     ) {
         state.categories.forEach { row ->
             val style = categoryStyle(row.name)
-            val accent = if (row.nearLimit) Berry else style.color
+            val accent = if (row.nearLimit || row.overMinor != null) Berry else style.color
             val amount = formatMoney(row.amountMinor)
             val percent = (row.share * 100).toInt()
+            val overText = row.overMinor?.let { formatMoney(it) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = "${row.name}, $amount, $percent percent" + if (row.nearLimit) ", close to the budget limit" else ""
+                        contentDescription = "${row.name}, $amount, $percent percent" + (overText?.let { ", over budget by $it" } ?: if (row.nearLimit) ", close to the budget limit" else "")
                     },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -357,9 +358,9 @@ private fun CategorySection(state: HomeUiState, onSeeAll: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(row.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                     Text(
-                        if (row.nearLimit) "$percent% of spending · close to limit" else "$percent% of spending",
+                        overText?.let { "$percent% of spending · over budget by $it" } ?: if (row.nearLimit) "$percent% of spending · close to limit" else "$percent% of spending",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (row.nearLimit) Berry else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (row.nearLimit || row.overMinor != null) Berry else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)

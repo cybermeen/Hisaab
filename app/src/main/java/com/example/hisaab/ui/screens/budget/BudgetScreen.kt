@@ -64,11 +64,15 @@ class BudgetViewModel(private val app: HisaabApplication, monthKey: String?) : V
     fun save(amounts: Map<String, Long?>, onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             val dao = app.database.budgetDao()
+            val before = amounts.keys.associateWith { c -> dao.get(month.key, c)?.amountMinor }
             amounts.forEach { (category, minor) ->
                 if (minor != null && minor > 0) dao.upsert(BudgetEntity(month.key, category, minor)) else dao.delete(month.key, category)
             }
             val overall = amounts[BudgetEntity.OVERALL]
-            app.undo.show(if (overall != null && overall > 0) "Budget set to ${Money.format(overall)}" else "Budgets saved")
+            val restore = suspend {
+                before.forEach { (c, old) -> if (old != null) dao.upsert(BudgetEntity(month.key, c, old)) else dao.delete(month.key, c) }
+            }
+            app.undo.show(if (overall != null && overall > 0) "Budget set to ${Money.format(overall)}" else "Budgets saved", com.example.hisaab.data.repo.UndoToken(restore = restore))
             launch(Dispatchers.Main) { onDone() }
         }
     }
@@ -135,14 +139,14 @@ fun BudgetScreen(monthKey: String?, onBack: () -> Unit, vm: BudgetViewModel = ap
         Categories.all.forEach { c ->
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(categoryStyle(c).icon, null, tint = categoryStyle(c).color, modifier = Modifier.size(22.dp))
-                Text(c, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(104.dp), maxLines = 1)
+                Text(c, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 HisaabTextField(
                     value = categoryText[c] ?: "",
                     onValueChange = { categoryText[c] = it.filter { ch -> ch.isDigit() || ch == '.' }; error = null },
                     placeholder = "No budget",
                     leading = null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.width(140.dp),
                 )
             }
         }

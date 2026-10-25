@@ -60,7 +60,7 @@ fun LockScreen(activity: FragmentActivity, onUnlocked: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(AppIcons.Wallet, contentDescription = null, tint = InkNavy, modifier = Modifier.size(48.dp))
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.hisaab.R.drawable.ic_logo_wallet), contentDescription = null, modifier = Modifier.size(width = 64.dp, height = 54.dp))
         Spacer(Modifier.height(12.dp))
         Text("Hisaab is locked", style = MaterialTheme.typography.titleLarge)
         Text("Your spending stays private.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)

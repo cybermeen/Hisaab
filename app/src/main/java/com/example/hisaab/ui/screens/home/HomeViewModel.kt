@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 
 /** One of the top categories on Home. [share] is its part of the month's spending, 0 to 1. */
-data class CategoryRowData(val name: String, val amountMinor: Long, val share: Float, val nearLimit: Boolean)
+data class CategoryRowData(val name: String, val amountMinor: Long, val share: Float, val nearLimit: Boolean, val overMinor: Long? = null)
 
 /** An unreadable message and whatever could still be understood from it, for the manual form. */
 data class UnreadableInfo(val sourceId: String, val sourceName: String, val amountMinor: Long?, val merchant: String?, val messageAt: Long?, val isTest: Boolean = false)
@@ -86,8 +86,13 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
         val month = selectedMonth.value
         viewModelScope.launch(Dispatchers.IO) {
             val dao = app.database.budgetDao()
+            val old = dao.get(month.key, category)?.amountMinor
             if (minor == null) dao.delete(month.key, category) else dao.upsert(BudgetEntity(month.key, category, minor))
-            app.undo.show(if (minor == null) "$category budget removed" else "$category budget set to ${com.example.hisaab.util.Money.format(minor)}")
+            val restore = suspend { if (old != null) dao.upsert(BudgetEntity(month.key, category, old)) else dao.delete(month.key, category) }
+            app.undo.show(
+                if (minor == null) "$category budget removed" else "$category budget set to ${com.example.hisaab.util.Money.format(minor)}",
+                com.example.hisaab.data.repo.UndoToken(restore = restore),
+            )
         }
     }
 
@@ -173,7 +178,8 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             .entries.sortedByDescending { it.value }
             .map { (name, amount) ->
                 val own = budgets.firstOrNull { it.category == name }?.amountMinor
-                CategoryBar(name, amount, BudgetStatus.isNearLimit(amount, own, spent, overall), own)
+                val over = BudgetStatus.overBy(amount, own, spent, overall)
+                CategoryBar(name, amount, BudgetStatus.isNearLimit(amount, own, spent, overall) && over == null, own, over)
             }
     }
 
@@ -186,7 +192,8 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             .filterValues { it > 0 }
         return byName.entries.sortedByDescending { it.value }.take(TOP_CATEGORIES).map { (name, amount) ->
             val own = budgets.firstOrNull { it.category == name }?.amountMinor
-            CategoryRowData(name, amount, if (spent > 0) amount.toFloat() / spent else 0f, BudgetStatus.isNearLimit(amount, own, spent, overall))
+            val over = BudgetStatus.overBy(amount, own, spent, overall)
+            CategoryRowData(name, amount, if (spent > 0) amount.toFloat() / spent else 0f, BudgetStatus.isNearLimit(amount, own, spent, overall) && over == null, over)
         }
     }
 

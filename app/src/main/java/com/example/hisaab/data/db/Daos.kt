@@ -173,6 +173,9 @@ interface BudgetDao {
     @Query("DELETE FROM budgets WHERE month = :month AND category = :category")
     suspend fun delete(month: String, category: String)
 
+    @Query("SELECT * FROM budgets WHERE month = :month AND category = :category")
+    suspend fun get(month: String, category: String): BudgetEntity?
+
     @Query("SELECT * FROM budgets WHERE month = :month")
     fun observeForMonth(month: String): Flow<List<BudgetEntity>>
 

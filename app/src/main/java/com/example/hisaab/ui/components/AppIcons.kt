@@ -10,36 +10,6 @@ import androidx.compose.ui.unit.dp
 
 /** Icons drawn to match the Figma where Material's set has no equivalent. Stroke style: 2dp, round. */
 object AppIcons {
-    /** The outlined wallet in the Hisaab logo: rounded body, a flap line and a clasp on the right. */
-    val Wallet: ImageVector by lazy {
-        ImageVector.Builder("Wallet", 24.dp, 24.dp, 24f, 24f).apply {
-            outline {
-                // body
-                moveTo(6f, 4.5f); horizontalLineTo(18f)
-                arcTo(2.5f, 2.5f, 0f, false, true, 20.5f, 7f)
-                verticalLineTo(17f)
-                arcTo(2.5f, 2.5f, 0f, false, true, 18f, 19.5f)
-                horizontalLineTo(6f)
-                arcTo(2.5f, 2.5f, 0f, false, true, 3.5f, 17f)
-                verticalLineTo(7f)
-                arcTo(2.5f, 2.5f, 0f, false, true, 6f, 4.5f)
-                close()
-            }
-            outline {
-                // flap
-                moveTo(3.5f, 8.5f); horizontalLineTo(20.5f)
-            }
-            outline {
-                // clasp
-                moveTo(15f, 12.5f); horizontalLineTo(21f); verticalLineTo(15.5f); horizontalLineTo(15f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 13.5f, 14f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 15f, 12.5f)
-                close()
-            }
-        }.build()
-    }
-
-    /** Bars with a rising trend line, used for Insights. */
     val Insights: ImageVector by lazy {
         ImageVector.Builder("Insights", 24.dp, 24.dp, 24f, 24f).apply {
             outline { moveTo(6f, 20f); verticalLineTo(15f) }

@@ -76,7 +76,7 @@ fun ReviewScreen(
             }
             return@Column
         }
-        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 InfoBox(
                     "${state.items.size} items (${formatMoney(state.totalMinor)}) are not counted in your total until you decide. Confirm each one or mark it not yours.",

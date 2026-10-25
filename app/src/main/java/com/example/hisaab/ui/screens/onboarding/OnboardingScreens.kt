@@ -138,7 +138,7 @@ private fun OnboardingFrame(
             if (onBack != null) {
                 IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             }
-            Icon(AppIcons.Wallet, contentDescription = null, tint = InkNavy, modifier = Modifier.size(26.dp))
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.hisaab.R.drawable.ic_logo_wallet), contentDescription = null, modifier = Modifier.size(width = 36.dp, height = 31.dp))
             Spacer(Modifier.size(8.dp))
             Text("Hisaab", style = MaterialTheme.typography.titleLarge, color = Teal)
             Spacer(Modifier.weight(1f))

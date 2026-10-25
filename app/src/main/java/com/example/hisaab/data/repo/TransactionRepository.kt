@@ -17,6 +17,8 @@ data class UndoToken(
     /** A record the action created; undoing removes it. */
     val createdTxnId: String? = null,
     val ruleId: Long? = null,
+    /** Puts back something outside the transaction table, such as a budget or a rule. */
+    val restore: (suspend () -> Unit)? = null,
 )
 
 /** Every change a user can make to transactions. Each one is recorded in the edit history (FR11). */
@@ -130,6 +132,7 @@ class TransactionRepository(
         if (token.snapshots.isNotEmpty()) tx.updateAll(token.snapshots)
         if (token.auditIds.isNotEmpty()) audit.delete(token.auditIds)
         token.ruleId?.let { db.categoryRuleDao().delete(it) }
+        token.restore?.invoke()
     }
 
     /** The rule key for a merchant: the name before any "*" or "#" reference, e.g. KEENU*4471 -> "keenu". */

@@ -61,15 +61,17 @@ class RulesViewModel(private val app: HisaabApplication) : ViewModel() {
         val key = RuleBasedCategorizer.normalize(merchant.substringBefore('*').substringBefore('#'))
         if (key.isBlank()) return
         viewModelScope.launch(Dispatchers.IO) {
-            app.database.categoryRuleDao().upsert(rule.copy(merchantKey = key, category = category))
-            app.undo.show("Rule updated. Existing transactions keep their category.")
+            val dao = app.database.categoryRuleDao()
+            dao.upsert(rule.copy(merchantKey = key, category = category))
+            app.undo.show("Rule updated. Existing transactions keep their category.", com.example.hisaab.data.repo.UndoToken(restore = { dao.upsert(rule) }))
         }
     }
 
     fun delete(rule: CategoryRuleEntity) {
         viewModelScope.launch(Dispatchers.IO) {
-            app.database.categoryRuleDao().delete(rule.id)
-            app.undo.show("Rule for ${rule.merchantKey} removed. Existing transactions keep their category.")
+            val dao = app.database.categoryRuleDao()
+            dao.delete(rule.id)
+            app.undo.show("Rule for ${rule.merchantKey} removed. Existing transactions keep their category.", com.example.hisaab.data.repo.UndoToken(restore = { dao.upsert(rule) }))
         }
     }
 }

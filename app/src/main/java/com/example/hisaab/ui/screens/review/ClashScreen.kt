@@ -1,5 +1,8 @@
 package com.example.hisaab.ui.screens.review
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -58,8 +61,10 @@ class ClashViewModel(private val app: HisaabApplication, groupId: String) : View
 fun ClashScreen(groupId: String, onBack: () -> Unit, vm: ClashViewModel = appViewModel { _, app -> ClashViewModel(app, groupId) }) {
     val (group, sources) = vm.state.collectAsStateWithLifecycle().value
     // Once resolved the group is empty; leave the screen.
-    var seen = group.isNotEmpty()
-    LaunchedEffect(group.isEmpty()) { if (group.isEmpty() && seen) onBack() }
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(group.isEmpty()) {
+        if (group.isNotEmpty()) seen = true else if (seen) onBack()
+    }
 
     ScreenColumn(topBar = { HisaabTopBar("Possible duplicate", onBack) }) {
         if (group.isEmpty()) {

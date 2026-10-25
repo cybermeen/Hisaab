@@ -133,7 +133,8 @@ class InsightsViewModel(app: HisaabApplication) : ViewModel() {
                 daily = daily,
                 categories = byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { (name, amount) ->
                     val own = budgets.firstOrNull { it.category == name }?.amountMinor
-                    CategoryBar(name, amount, BudgetStatus.isNearLimit(amount, own, spent, overall), own)
+                    val over = BudgetStatus.overBy(amount, own, spent, overall)
+                    CategoryBar(name, amount, BudgetStatus.isNearLimit(amount, own, spent, overall) && over == null, own, over)
                 },
                 insights = InsightsEngine.build(
                     current,
@@ -168,7 +169,11 @@ fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel =
             InfoBox("Nothing counted in this month yet. Insights appear once there is some spending.")
             return@ScreenColumn
         }
-        DailyChart("Daily spending · ${monthLabel(state.month)}", state.daily)
+        DailyChart(
+            "Daily spending · ${monthLabel(state.month)}",
+            state.daily,
+            highlightDay = if (state.month.key == Months.containing(System.currentTimeMillis()).key) java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH) else null,
+        )
         Spacer(Modifier.height(12.dp))
         SpentCard(state, onClick = { onBudget(state.month.key) })
         Spacer(Modifier.height(16.dp))

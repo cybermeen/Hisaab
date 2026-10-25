@@ -105,6 +105,10 @@ class UiFlowTest {
         fields[2].performTextClearance()
         rule.onNodeWithText("Save budget").performScrollTo().performClick()
         rule.waitForIdle()
+        // The save writes rows one by one, so wait until the last one (a cleared category) is gone too.
+        rule.waitUntil(5_000) {
+            runBlocking { app.database.budgetDao().observeForMonth(month).first() }.let { r -> r.any { it.category == BudgetEntity.OVERALL } && r.none { it.category == Categories.all[1] } }
+        }
         val rows = runBlocking { app.database.budgetDao().observeForMonth(month).first() }
         assertEquals(3_000_000L, rows.first { it.category == BudgetEntity.OVERALL }.amountMinor)
         assertEquals(900_000L, rows.first { it.category == Categories.all[0] }.amountMinor)

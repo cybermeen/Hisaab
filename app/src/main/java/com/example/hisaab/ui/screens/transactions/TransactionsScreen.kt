@@ -66,6 +66,7 @@ fun TransactionsScreen(
 
     Column(Modifier.fillMaxSize()) {
         HisaabTopBar("Transactions", null)
+        Spacer(Modifier.height(12.dp))
         Column(Modifier.padding(horizontal = 16.dp)) {
             // Typing lives here, not in the view model: the filtered list arrives a moment later and would
             // otherwise reset the cursor to the start after each letter.
