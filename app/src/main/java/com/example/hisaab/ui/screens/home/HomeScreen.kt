@@ -23,12 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,37 +62,41 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.hisaab.data.capture.CaptureStatus
+import com.example.hisaab.ui.appViewModel
 import com.example.hisaab.ui.components.AppIcons
+import com.example.hisaab.ui.components.CaptureStatusChip
+import com.example.hisaab.ui.components.PrimaryButton
+import com.example.hisaab.ui.components.ScreenPadding
 import com.example.hisaab.ui.components.TransactionRow
+import com.example.hisaab.ui.components.captureStatusText
 import com.example.hisaab.ui.components.categoryStyle
 import com.example.hisaab.ui.components.formatMoney
 import com.example.hisaab.ui.theme.Amber
 import com.example.hisaab.ui.theme.AmberTint
 import com.example.hisaab.ui.theme.Berry
-import com.example.hisaab.ui.theme.Outline
+import com.example.hisaab.ui.theme.InkNavy
 import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.ui.theme.TealMint
 import com.example.hisaab.util.MonthRange
 
-private val LogoNavy = Color(0xFF1E2A47)
 private val CardDark = Color(0xFF0B6670)
 private val CardMid = Color(0xFF1B8A8D)
 private val CardGlow = Color(0xFF86E0CE)
 private val CardSwoosh = Color(0xFF04363B)
-private val StatusGreenTint = Color(0xFFE2F4EA)
-private val StatusGreen = Color(0xFF1F6B45)
-private val ScreenPadding = 16.dp
 
 @Composable
 fun HomeScreen(
-    onAddClick: () -> Unit,
+    onAddType: (category: String?) -> Unit,
     onReviewClick: () -> Unit,
     onViewAllClick: () -> Unit,
     onCaptureStatusClick: () -> Unit,
-    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
+    onTransactionClick: (String) -> Unit,
+    onBudgetClick: () -> Unit,
+    viewModel: HomeViewModel = appViewModel { _, app -> HomeViewModel(app) },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showAdd by rememberSaveable { mutableStateOf(false) }
     val showEmpty = !state.loading && !state.hasAnyTransactions && state.isCurrentMonth
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -108,26 +109,26 @@ fun HomeScreen(
             Header(state, onMonthSelected = viewModel::selectMonth)
             if (!state.loading) {
                 Spacer(Modifier.height(4.dp))
-                CaptureStatusChip(state)
+                CaptureStatusChip(
+                    state.captureStatus,
+                    captureStatusText(state.captureStatus, state.lastCaptureAt.takeIf { state.hasAnyTransactions }),
+                    onClick = onCaptureStatusClick,
+                )
+                state.unreadableFrom?.let {
+                    Spacer(Modifier.height(12.dp))
+                    UnreadablePrompt(it, onAdd = { viewModel.dismissUnreadable(); showAdd = true }, onDismiss = viewModel::dismissUnreadable)
+                }
             }
             Spacer(Modifier.height(16.dp))
 
             if (state.loading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 96.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        color = Teal,
-                        modifier = Modifier.semantics { contentDescription = "Loading your transactions" },
-                    )
+                Box(Modifier.fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Teal, modifier = Modifier.semantics { contentDescription = "Loading your transactions" })
                 }
             } else if (showEmpty) {
-                EmptyHome(onAddClick = onAddClick, onCaptureStatusClick = onCaptureStatusClick)
+                EmptyHome(onAddClick = { showAdd = true }, onCaptureStatusClick = onCaptureStatusClick)
             } else {
-                TotalCard(state)
+                TotalCard(state, onBudgetClick)
                 if (state.excluded.count > 0) {
                     Spacer(Modifier.height(12.dp))
                     ReviewBanner(state, onClick = onReviewClick)
@@ -135,13 +136,13 @@ fun HomeScreen(
                 Spacer(Modifier.height(20.dp))
                 CategorySection(state)
                 Spacer(Modifier.height(20.dp))
-                RecentSection(state, onViewAllClick)
+                RecentSection(state, onViewAllClick, onTransactionClick)
                 Spacer(Modifier.height(96.dp)) // room for the floating button
             }
         }
 
         FloatingActionButton(
-            onClick = onAddClick,
+            onClick = { showAdd = true },
             shape = CircleShape,
             containerColor = Berry,
             contentColor = Color.White,
@@ -151,6 +152,14 @@ fun HomeScreen(
         ) {
             Icon(Icons.Filled.Add, contentDescription = "Add a cash expense")
         }
+    }
+
+    if (showAdd) {
+        AddSheet(
+            recentCategories = state.recentCategories,
+            onDismiss = { showAdd = false },
+            onType = { category -> showAdd = false; onAddType(category) },
+        )
     }
 }
 
@@ -163,7 +172,7 @@ private fun Header(state: HomeUiState, onMonthSelected: (MonthRange) -> Unit) {
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(AppIcons.Wallet, contentDescription = null, tint = LogoNavy, modifier = Modifier.size(28.dp))
+        Icon(AppIcons.Wallet, contentDescription = null, tint = InkNavy, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(8.dp))
         Text("Hisaab", style = MaterialTheme.typography.headlineMedium, color = Teal)
         Spacer(Modifier.weight(1f))
@@ -193,41 +202,26 @@ private fun Header(state: HomeUiState, onMonthSelected: (MonthRange) -> Unit) {
     }
 }
 
-/** Capture state is always shown as an icon, a word and a colour together (IR1, never colour alone). */
+/** A one-time prompt after a message from a selected source could not be understood (7.2 case 2). */
 @Composable
-private fun CaptureStatusChip(state: HomeUiState) {
-    val active = state.captureStatus == CaptureStatus.ACTIVE
-    val text = when (state.captureStatus) {
-        CaptureStatus.ACTIVE ->
-            if (state.hasAnyTransactions && state.lastCaptureText != null) "Capturing · synced ${state.lastCaptureText}"
-            else "Capturing · waiting for your first alert"
-        CaptureStatus.NOT_SET_UP -> "Capture not set up · cash entries only"
-        CaptureStatus.PAUSED -> "Capture paused"
-        CaptureStatus.DISCONNECTED -> "Capture disconnected"
-    }
-    val background = if (active) StatusGreenTint else AmberTint
-    val content = if (active) StatusGreen else Amber
-
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(background)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+private fun UnreadablePrompt(sourceName: String, onAdd: () -> Unit, onDismiss: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AmberTint).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(
-            if (active) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
-            contentDescription = null,
-            tint = content,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(text, style = MaterialTheme.typography.labelMedium, color = content)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Outlined.WarningAmber, null, tint = Amber)
+            Text("A message from $sourceName could not be read. Add it manually?", style = MaterialTheme.typography.bodyMedium, color = Amber)
+        }
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dismiss", color = Amber) }
+            TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add manually", color = Amber, fontWeight = FontWeight.Bold) }
+        }
     }
 }
 
 @Composable
-private fun TotalCard(state: HomeUiState) {
+private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit) {
     val spent = formatMoney(state.spentMinor)
     val budget = state.budgetMinor
     val description = buildString {
@@ -258,6 +252,9 @@ private fun TotalCard(state: HomeUiState) {
         )
         if (budget == null) {
             Text("No budget set", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
+            TextButton(onClick = onBudgetClick, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Set a monthly budget", color = TealMint, fontWeight = FontWeight.SemiBold)
+            }
         } else {
             Text("of ${formatMoney(budget)} budget", style = MaterialTheme.typography.bodyMedium, color = Color.White)
             Spacer(Modifier.height(12.dp))
@@ -294,7 +291,7 @@ private fun TotalCard(state: HomeUiState) {
 
 /**
  * The Total spent card's finish from the Figma: dark teal at the bottom-left rising to the top-right,
- * a bright mint glow in the top-right corner, a soft gloss along the top edge and a faint diagonal sheen.
+ * a bright mint glow in the top-right corner, a glassy sheen, a darker curved swoosh and a light rim.
  */
 private fun Modifier.glossyTealBackground(): Modifier = drawBehind {
     drawRect(
@@ -311,7 +308,6 @@ private fun Modifier.glossyTealBackground(): Modifier = drawBehind {
             radius = size.width * 0.62f,
         )
     )
-    // Glass: a broad light sheen sweeping in from the top-right.
     drawRect(
         Brush.linearGradient(
             listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
@@ -320,7 +316,6 @@ private fun Modifier.glossyTealBackground(): Modifier = drawBehind {
         )
     )
     drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent), endY = size.height * 0.25f))
-    // The darker curved swoosh in the bottom-right corner, with a faint lit edge.
     val swoosh = Path().apply {
         moveTo(size.width, size.height * 0.42f)
         quadraticTo(size.width * 0.93f, size.height * 0.92f, size.width * 0.68f, size.height)
@@ -333,7 +328,6 @@ private fun Modifier.glossyTealBackground(): Modifier = drawBehind {
         quadraticTo(size.width * 0.93f, size.height * 0.92f, size.width * 0.68f, size.height)
     }
     drawPath(swooshEdge, Color.White.copy(alpha = 0.14f), style = Stroke(width = 1.5.dp.toPx()))
-    // Glass rim: lit at the top-left and top-right, fading down.
     val inset = 0.5.dp.toPx()
     drawRoundRect(
         Brush.linearGradient(
@@ -430,7 +424,7 @@ private fun CategorySection(state: HomeUiState) {
                     .weight(1f)
                     .height(8.dp)
                     .clip(CircleShape)
-                    .background(Outline),
+                    .background(com.example.hisaab.ui.theme.Outline),
             ) {
                 Box(
                     modifier = Modifier
@@ -454,7 +448,7 @@ private fun CategorySection(state: HomeUiState) {
 }
 
 @Composable
-private fun RecentSection(state: HomeUiState, onViewAllClick: () -> Unit) {
+private fun RecentSection(state: HomeUiState, onViewAllClick: () -> Unit, onTransactionClick: (String) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -479,7 +473,7 @@ private fun RecentSection(state: HomeUiState, onViewAllClick: () -> Unit) {
                 modifier = Modifier.padding(16.dp),
             )
         }
-        state.recent.forEach { TransactionRow(it) }
+        state.recent.forEach { row -> TransactionRow(row, onClick = { onTransactionClick(row.txnId) }) }
     }
 }
 
@@ -516,16 +510,7 @@ private fun EmptyHome(onAddClick: () -> Unit, onCaptureStatusClick: () -> Unit) 
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onAddClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Teal),
-        ) {
-            Text("Add one yourself", style = MaterialTheme.typography.labelLarge)
-        }
+        PrimaryButton("Add one yourself", onClick = onAddClick)
         TextButton(onClick = onCaptureStatusClick, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(
                 "Check capture status",

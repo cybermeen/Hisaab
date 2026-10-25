@@ -19,6 +19,18 @@ val Ink = Color(0xFF1B2430)
 val InkMuted = Color(0xFF5B6574)
 val InkFaint = Color(0xFF9298A3)
 
+val InkNavy = Color(0xFF1E2A47)
+val PanelBlue = Color(0xFFE6ECF3)
+val FieldBorder = Color(0xFFD5DEE8)
+val TrackGrey = Color(0xFFDDE3EA)
+val DisabledFill = Color(0xFFCDD6E2)
+val ButtonGlow = Color(0xFF16A68F)
+
+val RedText = Color(0xFFBF2A45)
+val RedSoft = Color(0xFFFDE6EA)
+val GreenText = Color(0xFF1F6B45)
+val GreenSoft = Color(0xFFE2F4EA)
+
 val ScreenBackground = Color(0xFFF4F7FB)
 val Surface = Color(0xFFFFFFFF)
 val Outline = Color(0xFFE3E8EF)

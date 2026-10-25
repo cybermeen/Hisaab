@@ -129,6 +129,17 @@ interface TransactionDao {
     )
     suspend fun findClashCandidates(txnId: String, amountMinor: Long, sourceId: String, from: Long, to: Long): List<TransactionEntity>
 
+    /** Everything the capture engine saved since [since], newest message first. Used by the first-sync summary. */
+    @Query("SELECT * FROM transactions WHERE createdAt >= :since AND channel IN ('SMS', 'NOTIFICATION') ORDER BY occurredAt DESC")
+    suspend fun capturedSince(since: Long): List<TransactionEntity>
+
+    /** The record that was merged into this one, if any (FR8). */
+    @Query("SELECT * FROM transactions WHERE mergedIntoTxnId = :txnId LIMIT 1")
+    fun observeMergedInto(txnId: String): Flow<TransactionEntity?>
+
+    @Query("SELECT category FROM transactions WHERE category IS NOT NULL ORDER BY occurredAt DESC LIMIT 40")
+    fun observeRecentCategories(): Flow<List<String>>
+
     @Query("SELECT * FROM transactions WHERE direction = :direction AND status = 'CONFIRMED' AND occurredAt >= :since ORDER BY occurredAt")
     suspend fun confirmedSince(direction: Direction, since: Long): List<TransactionEntity>
 }

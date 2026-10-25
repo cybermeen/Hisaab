@@ -1,0 +1,75 @@
+package com.example.hisaab.ui.screens.settings
+
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.hisaab.HisaabApplication
+import com.example.hisaab.data.capture.CaptureStatusInfo
+import com.example.hisaab.data.export.CsvExporter
+import com.example.hisaab.data.model.SourceType
+import com.example.hisaab.data.seed.DemoData
+import com.example.hisaab.data.seed.DevTools
+import com.example.hisaab.util.Months
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class SettingsViewModel(private val app: HisaabApplication) : ViewModel() {
+    private val stateIn = SharingStarted.WhileSubscribed(5_000)
+
+    val showPaisa = app.settings.showPaisa
+    val appLockEnabled = app.settings.appLockEnabled
+    val permissions = app.captureMonitor.permissions
+    val status = app.captureMonitor.status.stateIn(viewModelScope, stateIn, CaptureStatusInfo())
+    val sources = app.database.sourceDao().observeAll().stateIn(viewModelScope, stateIn, emptyList())
+    val lastCaptureAt = app.database.transactionDao().observeLastCaptureAt().stateIn(viewModelScope, stateIn, null)
+    val budgets = app.database.budgetDao().observeForMonth(Months.containing(System.currentTimeMillis()).key)
+        .stateIn(viewModelScope, stateIn, emptyList())
+
+    val isDebugBuild get() = app.isDebugBuild
+    val capturePaused = app.settings.capturePaused
+    val versionName: String
+        get() = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+
+    fun refreshPermissions() = app.captureMonitor.refresh()
+
+    fun setShowPaisa(show: Boolean) = app.settings.setShowPaisa(show)
+    fun setAppLock(enabled: Boolean) = app.settings.setAppLockEnabled(enabled)
+
+    /** Turns capture on or off for every bank or every wallet without touching Android's permissions. */
+    fun setCapture(type: SourceType, on: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (on) app.settings.setCapturePaused(false)
+            app.database.sourceDao().getAll().filter { it.type == type }.forEach { app.database.sourceDao().setPaused(it.id, !on) }
+        }
+    }
+
+    fun export(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val all = app.database.transactionDao().getAll()
+            val written = runCatching {
+                resolver.openOutputStream(uri)?.use { CsvExporter.write(all, it) } != null
+            }.getOrDefault(false)
+            app.undo.show(if (written) "${all.size} transactions exported" else "Couldn't save the file. Try another location.")
+        }
+    }
+
+    fun loadDemo() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val empty = app.database.transactionDao().count() == 0
+            if (empty) DemoData.seedIfEmpty(app.database)
+            app.undo.show(if (empty) "Demo data loaded" else "Demo data loads only into an empty ledger")
+        }
+    }
+
+    fun simulate() {
+        viewModelScope.launch(Dispatchers.IO) {
+            DevTools.simulateMessages(app)
+            app.undo.show("Sample messages processed")
+        }
+    }
+}

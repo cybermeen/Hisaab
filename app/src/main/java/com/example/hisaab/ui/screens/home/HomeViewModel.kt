@@ -1,19 +1,19 @@
 package com.example.hisaab.ui.screens.home
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.hisaab.HisaabApplication
+import com.example.hisaab.data.capture.CaptureStatus
+import com.example.hisaab.data.capture.CaptureStatusInfo
 import com.example.hisaab.data.db.CategoryTotal
 import com.example.hisaab.data.db.ExcludedTotal
 import com.example.hisaab.data.model.BudgetEntity
 import com.example.hisaab.data.model.Categories
+import com.example.hisaab.data.model.CaptureEventEntity
 import com.example.hisaab.data.model.SourceEntity
-import com.example.hisaab.data.model.SourceType
 import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.ui.components.TransactionRowData
+import com.example.hisaab.ui.components.toRowData
 import com.example.hisaab.util.MonthRange
 import com.example.hisaab.util.Months
 import kotlinx.coroutines.Dispatchers
@@ -25,13 +25,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-
-/** What the capture engine is doing. Only the first two are produced until capture exists (step 5). */
-enum class CaptureStatus { ACTIVE, NOT_SET_UP, PAUSED, DISCONNECTED }
 
 data class CategoryRowData(val name: String, val amountMinor: Long, val fraction: Float)
 
@@ -53,7 +51,18 @@ data class HomeUiState(
     val categories: List<CategoryRowData> = emptyList(),
     val recent: List<TransactionRowData> = emptyList(),
     val captureStatus: CaptureStatus = CaptureStatus.NOT_SET_UP,
-    val lastCaptureText: String? = null,
+    val lastCaptureAt: Long? = null,
+    /** Name of the source behind a message that could not be read and has not been dismissed (7.2 case 2). */
+    val unreadableFrom: String? = null,
+    val recentCategories: List<String> = emptyList(),
+)
+
+private data class CaptureBits(
+    val sources: List<SourceEntity>,
+    val lastAt: Long?,
+    val status: CaptureStatusInfo,
+    val unread: CaptureEventEntity?,
+    val recentCategories: List<String>,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -67,6 +76,10 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
 
     fun selectMonth(month: MonthRange) {
         selectedMonth.value = month
+    }
+
+    fun dismissUnreadable() {
+        viewModelScope.launch(Dispatchers.IO) { app.database.captureEventDao().acknowledgeUnreadable() }
     }
 
     private fun stateFor(month: MonthRange) = run {
@@ -88,10 +101,13 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
         val capture = combine(
             db.sourceDao().observeAll(),
             tx.observeLastCaptureAt(),
-        ) { sources, lastCaptureAt -> sources to lastCaptureAt }
+            app.captureMonitor.status,
+            db.captureEventDao().observeUnreadPrompt(System.currentTimeMillis() - DAY_MILLIS),
+            tx.observeRecentCategories(),
+        ) { sources, lastAt, status, unread, categories -> CaptureBits(sources, lastAt, status, unread, categories) }
 
-        combine(totals, lists, capture) { (spent, categoryTotals, excluded), (recent, budgets, count), (sources, lastAt) ->
-            buildState(month, spent, categoryTotals, excluded, recent, budgets, count, sources, lastAt)
+        combine(totals, lists, capture) { (spent, categoryTotals, excluded), (recent, budgets, count), bits ->
+            buildState(month, spent, categoryTotals, excluded, recent, budgets, count, bits)
         }
     }
 
@@ -103,15 +119,13 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
         recent: List<TransactionEntity>,
         budgets: List<BudgetEntity>,
         visibleCount: Int,
-        sources: List<SourceEntity>,
-        lastCaptureAt: Long?,
+        capture: CaptureBits,
     ): HomeUiState {
         val now = System.currentTimeMillis()
-        val current = Months.containing(now)
-        val isCurrent = month.key == current.key
+        val isCurrent = month.key == Months.containing(now).key
         val calendar = Calendar.getInstance().apply { timeInMillis = month.start }
         val daysInMonth = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val sourceById = sources.associateBy { it.id }
+        val sourceById = capture.sources.associateBy { it.id }
 
         return HomeUiState(
             loading = false,
@@ -126,10 +140,13 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             daysInMonth = daysInMonth,
             excluded = excluded,
             categories = categoryRows(categoryTotals),
-            recent = recent.map { it.toRow(sourceById[it.sourceId], now) },
-            // Real capture arrives in step 5. Debug builds show the demo state so the Figma can be checked.
-            captureStatus = if (app.isDebugBuild) CaptureStatus.ACTIVE else CaptureStatus.NOT_SET_UP,
-            lastCaptureText = lastCaptureAt?.let { relativeTime(it, now) },
+            recent = recent.map { it.toRowData(sourceById, now) },
+            captureStatus = capture.status.overall,
+            lastCaptureAt = capture.lastAt,
+            unreadableFrom = capture.unread?.let { sourceById[it.sourceId]?.displayName ?: it.sourceId },
+            recentCategories = capture.recentCategories.distinct().let { used ->
+                (used + Categories.all).distinct().take(Categories.all.size)
+            },
         )
     }
 
@@ -148,22 +165,6 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
         return rows.map { (name, amount) -> CategoryRowData(name, amount, amount.toFloat() / largest) }
     }
 
-    private fun TransactionEntity.toRow(source: SourceEntity?, now: Long): TransactionRowData {
-        val sourceLabel = when (source?.type) {
-            SourceType.BANK -> "Bank SMS"
-            SourceType.CASH -> "Cash"
-            else -> source?.displayName ?: "Unknown source"
-        }
-        return TransactionRowData(
-            txnId = txnId,
-            merchant = merchant,
-            amountMinor = amountMinor,
-            direction = direction,
-            subtitle = "${timeText(occurredAt, now)} · $sourceLabel",
-            category = category,
-        )
-    }
-
     private fun monthOptions(now: Long): List<MonthOption> {
         val calendar = Calendar.getInstance().apply { timeInMillis = now }
         return (0 until MONTH_OPTIONS).map {
@@ -176,33 +177,10 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
     private fun monthLabel(timeMillis: Long): String =
         SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(timeMillis))
 
-    /** "15:20" for today, "24 Oct · 15:20" otherwise. */
-    private fun timeText(timeMillis: Long, now: Long): String {
-        val sameDay = Calendar.getInstance().apply { timeInMillis = timeMillis }.get(Calendar.DAY_OF_YEAR) ==
-            Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.DAY_OF_YEAR) &&
-            now - timeMillis < DAY_MILLIS
-        val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timeMillis))
-        return if (sameDay) clock else "${SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(timeMillis))} · $clock"
-    }
-
-    private fun relativeTime(timeMillis: Long, now: Long): String {
-        val minutes = (now - timeMillis) / 60_000
-        return when {
-            minutes < 1 -> "just now"
-            minutes < 60 -> "$minutes min ago"
-            minutes < 24 * 60 -> "${minutes / 60} h ago"
-            else -> SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(timeMillis))
-        }
-    }
-
     companion object {
         private const val RECENT_LIMIT = 5
         private const val MAX_NAMED_CATEGORIES = 5
         private const val MONTH_OPTIONS = 12
         private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
-
-        val Factory = viewModelFactory {
-            initializer { HomeViewModel(this[APPLICATION_KEY] as HisaabApplication) }
-        }
     }
 }
