@@ -30,12 +30,12 @@ class MerchantCategorizerTest {
     fun messyBankSmsMerchantNamesStillMatch() {
         assertEquals("Transport", category("INDRIVE*RIDE 4471"))
         assertEquals("Transport", category("CAREEM*RIDE"))
-        assertEquals("Food", category("IMTIAZ SUPER MARKET KHI"))
+        assertEquals("Shopping", category("IMTIAZ SUPER MARKET KHI"))
     }
 
     @Test
     fun genericKeywordsAreAnnouncedAsGuesses() {
-        val result = runBlocking { categorizer().categorize("Clinix Pharmacy") }
+        val result = runBlocking { categorizer().categorize("Green Pharmacy") }
         assertEquals("Healthcare", result?.category)
         assertEquals(CategorySource.KEYWORD, result?.source)
     }
@@ -56,5 +56,50 @@ class MerchantCategorizerTest {
     @Test
     fun shortBrandNamesDoNotMatchInsideOtherWords() {
         assertNull(category("Suberb Traders"))
+    }
+
+    @Test
+    fun commonPakistaniPlacesAreKnownByDefault() {
+        // Supermarkets and grocery stores are Shopping; restaurants and delivery apps are Food.
+        assertEquals("Shopping", category("Imtiaz"))
+        assertEquals("Shopping", category("Al-Fatah Mall Road"))
+        assertEquals("Shopping", category("CARREFOUR HYPERSTAR"))
+        assertEquals("Food", category("Cheezious DHA"))
+        assertEquals("Food", category("KFC Gulshan"))
+        assertEquals("Food", category("foodpanda"))
+        assertEquals("Transport", category("PSO Fuel Station"))
+        assertEquals("Transport", category("Bykea"))
+        assertEquals("Bills", category("LESCO bill payment"))
+        assertEquals("Bills", category("PTCL"))
+        assertEquals("Healthcare", category("Chughtai Lab"))
+        assertEquals("Healthcare", category("Shaukat Khanum"))
+        assertEquals("Subscriptions", category("Netflix.com"))
+        assertEquals("Entertainment", category("Cinepax Packages"))
+        assertEquals("Shopping", category("groceries"))
+        assertEquals("Food", category("lunch"))
+    }
+
+    @Test
+    fun everyWayOfSayingAPlaceGivesTheSameCategory() {
+        for (name in listOf("Dunkin", "Dunkin Donuts", "dunkin donuts", "DUNKIN' DONUTS")) assertEquals(name, "Food", category(name))
+        for (name in listOf("Xander's", "Xanders", "xanders")) assertEquals(name, "Food", category(name))
+        for (name in listOf("Imtiaz", "imtiaz supermarket", "Imtiaz Super Market")) assertEquals(name, "Shopping", category(name))
+        // The longest name wins: Amazon Prime is a subscription, Amazon is shopping.
+        assertEquals("Subscriptions", category("Amazon Prime"))
+        assertEquals("Shopping", category("Amazon"))
+    }
+
+    @Test
+    fun aRuleOnOneSpellingCoversTheOtherSpellingsOfThePlace() {
+        assertEquals("Food", category("Imtiaz", mapOf("imtiaz super market" to "Food")))
+    }
+
+    @Test
+    fun builtInListShowsOfficialNamesAndNothingUnderOther() {
+        val list = com.example.hisaab.data.categorize.MerchantDictionary.builtIn().toMap()
+        org.junit.Assert.assertTrue("Dunkin' Donuts" in list.getValue("Food"))
+        org.junit.Assert.assertTrue("Xander's" in list.getValue("Food"))
+        org.junit.Assert.assertTrue("Imtiaz Super Market" in list.getValue("Shopping"))
+        org.junit.Assert.assertTrue("Other" !in list.keys)
     }
 }

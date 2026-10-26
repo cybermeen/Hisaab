@@ -6,6 +6,7 @@ import com.example.hisaab.data.model.AuditLogEntity
 import com.example.hisaab.data.model.CategoryRuleEntity
 import com.example.hisaab.data.model.Channel
 import com.example.hisaab.data.model.Direction
+import com.example.hisaab.data.model.ReviewReason
 import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.model.TxnStatus
 import java.util.UUID
@@ -20,6 +21,9 @@ data class UndoToken(
     /** Puts back something outside the transaction table, such as a budget or a rule. */
     val restore: (suspend () -> Unit)? = null,
 )
+
+/** One expense to add: what was spent, on what, and when. The category may still be unknown. */
+data class NewExpense(val amountMinor: Long, val category: String?, val note: String, val occurredAt: Long, val merchant: String? = null)
 
 /** Every change a user can make to transactions. Each one is recorded in the edit history (FR11). */
 class TransactionRepository(
@@ -38,10 +42,11 @@ class TransactionRepository(
 
     suspend fun addManual(
         amountMinor: Long,
-        category: String,
+        category: String?,
         note: String,
         occurredAt: Long,
         sourceId: String,
+        merchant: String? = null,
     ): Pair<TransactionEntity, UndoToken> {
         val now = clock()
         val txn = TransactionEntity(
@@ -49,17 +54,25 @@ class TransactionRepository(
             amountMinor = amountMinor,
             direction = Direction.DEBIT,
             occurredAt = occurredAt,
-            merchant = note.ifBlank { category },
+            merchant = merchant?.takeIf { it.isNotBlank() } ?: note.ifBlank { category ?: "Cash expense" },
             category = category,
             sourceId = sourceId,
             channel = Channel.MANUAL,
-            status = TxnStatus.CONFIRMED,
+            // No category yet (a spoken expense the app could not place): it waits in Review, not counted, until chosen.
+            status = if (category == null) TxnStatus.UNCLEAR else TxnStatus.CONFIRMED,
+            reviewReason = if (category == null) ReviewReason.CATEGORY_UNCLEAR else null,
             note = note,
             createdAt = now,
             updatedAt = now,
         )
         tx.insert(txn)
         return txn to UndoToken(createdTxnId = txn.txnId)
+    }
+
+    /** Saves several spoken expenses at once; one Undo removes all of them. */
+    suspend fun addManualBatch(entries: List<NewExpense>, sourceId: String): UndoToken {
+        val ids = entries.map { addManual(it.amountMinor, it.category, it.note, it.occurredAt, sourceId, it.merchant).first.txnId }
+        return UndoToken(restore = { ids.forEach { tx.delete(it) } })
     }
 
     /** Saves [edited] over [original] and records one history line per changed field. */

@@ -41,11 +41,11 @@ import com.example.hisaab.ui.theme.PanelBlue
 
 /**
  * The Add sheet (S11): Speak and Type side by side with equal weight (IR6), then recent categories.
- * Voice recognition is not built yet, so Speak is shown but switched off, with the reason stated.
+ * Speak opens the voice screen, where several expenses can be said at once.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddSheet(recentCategories: List<String>, onDismiss: () -> Unit, onType: (category: String?) -> Unit) {
+fun AddSheet(recentCategories: List<String>, onDismiss: () -> Unit, onType: (category: String?) -> Unit, onSpeak: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -61,8 +61,8 @@ fun AddSheet(recentCategories: List<String>, onDismiss: () -> Unit, onType: (cat
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ActionTile(Icons.Outlined.Mic, "Speak", "Not available yet", enabled = false, onClick = {}, modifier = Modifier.weight(1f))
-                ActionTile(Icons.Outlined.Keyboard, "Type", null, enabled = true, onClick = { onType(null) }, modifier = Modifier.weight(1f))
+                ActionTile(Icons.Outlined.Mic, "Speak", "Add several at once", enabled = true, onClick = onSpeak, modifier = Modifier.weight(1f))
+                ActionTile(Icons.Outlined.Keyboard, "Type", "One at a time", enabled = true, onClick = { onType(null) }, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(20.dp))
             Text("Recent categories", style = MaterialTheme.typography.labelLarge, color = InkMuted)

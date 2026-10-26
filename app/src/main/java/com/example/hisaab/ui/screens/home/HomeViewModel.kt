@@ -1,6 +1,11 @@
 package com.example.hisaab.ui.screens.home
 
 import com.example.hisaab.ui.components.CategoryBar
+import com.example.hisaab.data.categorize.RuleBasedCategorizer
+import com.example.hisaab.data.model.Channel
+import kotlin.math.abs
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.mapLatest
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hisaab.HisaabApplication
@@ -37,6 +42,9 @@ data class CategoryRowData(val name: String, val amountMinor: Long, val share: F
 /** An unreadable message and whatever could still be understood from it, for the manual form. */
 data class UnreadableInfo(val sourceId: String, val sourceName: String, val amountMinor: Long?, val merchant: String?, val messageAt: Long?, val isTest: Boolean = false)
 
+/** A dismissible note on Home about something just added: a late arrival or a possible duplicate. */
+data class HomeNotice(val id: String, val txnId: String, val text: String, val isDuplicate: Boolean)
+
 data class HomeUiState(
     val loading: Boolean = true,
     val month: MonthRange,
@@ -58,6 +66,9 @@ data class HomeUiState(
     /** A message that could not be read and has not been dismissed (7.2 case 2). */
     val unreadable: UnreadableInfo? = null,
     val recentCategories: List<String> = emptyList(),
+    /** When capture stopped working, if it has. */
+    val captureIssueSince: Long? = null,
+    val notice: HomeNotice? = null,
 )
 
 private data class CaptureBits(
@@ -96,6 +107,18 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
         }
     }
 
+    fun dismissNotice(notice: HomeNotice) = app.settings.dismissNotice(notice.id)
+
+    /** "Remove this one": rejects the new entry, with Undo. */
+    fun removeDuplicate(notice: HomeNotice) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val txn = app.database.transactionDao().get(notice.txnId) ?: return@launch
+            val token = app.repository.reject(txn)
+            app.settings.dismissNotice(notice.id)
+            app.undo.show("Removed ${com.example.hisaab.util.Money.format(txn.amountMinor)} to ${txn.merchant}", token)
+        }
+    }
+
     fun dismissUnreadable() {
         viewModelScope.launch(Dispatchers.IO) { app.database.captureEventDao().acknowledgeUnreadable() }
     }
@@ -124,10 +147,42 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             tx.observeRecentCategories(),
         ) { sources, lastAt, status, unread, categories -> CaptureBits(sources, lastAt, status, unread, categories) }
 
-        combine(totals, lists, capture) { (spent, categoryTotals, excluded), (recent, budgets, count), bits ->
-            buildState(month, spent, categoryTotals, excluded, recent, budgets, count, bits)
+        combine(totals, lists, capture, notices()) { (spent, categoryTotals, excluded), (recent, budgets, count), bits, notice ->
+            buildState(month, spent, categoryTotals, excluded, recent, budgets, count, bits).copy(
+                captureIssueSince = bits.status.issueSince.takeIf { bits.status.overall == CaptureStatus.DISCONNECTED },
+                notice = notice,
+            )
         }
     }
+
+    /**
+     * The newest thing added in the last day that deserves a second look. Computed from the records themselves, so nothing extra is stored.
+     * A captured message dated in an earlier month than today lands in that earlier month. A hand-entered expense with the same amount
+     * as another within a week may be the same payment entered twice; a week is short enough to avoid monthly bills repeating.
+     */
+    private fun notices(): Flow<HomeNotice?> = combine(
+        app.database.transactionDao().observeAddedSince(System.currentTimeMillis() - DAY_MILLIS),
+        app.settings.dismissedNotices,
+    ) { added, dismissed -> added to dismissed }.mapLatest { (added, dismissed) ->
+        val dao = app.database.transactionDao()
+        val thisMonth = Months.containing(System.currentTimeMillis()).key
+        added.firstNotNullOfOrNull { t ->
+            val id = "${if (t.channel == Channel.MANUAL) "dup" else "late"}:${t.txnId}"
+            if (id in dismissed) return@firstNotNullOfOrNull null
+            if (t.channel == Channel.MANUAL) {
+                val similar = dao.findSameAmount(t.txnId, t.amountMinor, t.occurredAt - DUPLICATE_WINDOW_MILLIS, t.occurredAt + DUPLICATE_WINDOW_MILLIS)
+                    .filter { RuleBasedCategorizer.normalize(it.merchant) == RuleBasedCategorizer.normalize(t.merchant) || abs(it.occurredAt - t.occurredAt) <= DAY_MILLIS }
+                    .minByOrNull { abs(it.occurredAt - t.occurredAt) } ?: return@firstNotNullOfOrNull null
+                HomeNotice(id, t.txnId, "${com.example.hisaab.util.Money.format(t.amountMinor)} to ${t.merchant} may duplicate ${similar.merchant} from ${dayLabel(similar.occurredAt)}.", true)
+            } else {
+                val month = Months.containing(t.occurredAt)
+                if (month.key >= thisMonth) null
+                else HomeNotice(id, t.txnId, "Added to ${monthLabel(month)}: ${com.example.hisaab.util.Money.format(t.amountMinor)} to ${t.merchant}.", false)
+            }
+        }
+    }
+
+    private fun dayLabel(millis: Long) = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(millis))
 
     private fun buildState(
         month: MonthRange,
@@ -201,5 +256,6 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
         private const val RECENT_LIMIT = 5
         private const val TOP_CATEGORIES = 3
         private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
+        private const val DUPLICATE_WINDOW_MILLIS = 7 * DAY_MILLIS
     }
 }

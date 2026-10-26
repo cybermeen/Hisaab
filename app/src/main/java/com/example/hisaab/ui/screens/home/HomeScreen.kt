@@ -84,6 +84,7 @@ import com.example.hisaab.util.MonthRange
 @Composable
 fun HomeScreen(
     onAddType: (category: String?) -> Unit,
+    onAddSpeak: () -> Unit,
     onReviewClick: () -> Unit,
     onViewAllClick: () -> Unit,
     onCaptureStatusClick: () -> Unit,
@@ -108,11 +109,34 @@ fun HomeScreen(
             Header(state, onMonthSelected = viewModel::selectMonth)
             if (!state.loading) {
                 Spacer(Modifier.height(4.dp))
-                CaptureStatusChip(
+                val issueSince = state.captureIssueSince
+                if (issueSince == null) CaptureStatusChip(
                     state.captureStatus,
                     captureStatusText(state.captureStatus, state.lastCaptureAt.takeIf { state.hasAnyTransactions }),
                     onClick = onCaptureStatusClick,
                 )
+                issueSince?.let { since ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.WarningAmber, null, tint = Amber, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Capture paused since " + java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(since)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Amber,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onCaptureStatusClick, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reconnect", color = Amber, fontWeight = FontWeight.Bold) }
+                    }
+                }
+                state.notice?.let { notice ->
+                    Spacer(Modifier.height(12.dp))
+                    NoticeBanner(
+                        notice,
+                        onDismiss = { viewModel.dismissNotice(notice) },
+                        onView = { viewModel.dismissNotice(notice); onTransactionClick(notice.txnId) },
+                        onRemove = { viewModel.removeDuplicate(notice) },
+                    )
+                }
                 state.unreadable?.let { info ->
                     Spacer(Modifier.height(12.dp))
                     UnreadablePrompt(info, onAdd = { viewModel.dismissUnreadable(); onAddUnreadable(info) }, onDismiss = viewModel::dismissUnreadable)
@@ -172,6 +196,7 @@ fun HomeScreen(
             recentCategories = state.recentCategories,
             onDismiss = { showAdd = false },
             onType = { category -> showAdd = false; onAddType(category) },
+            onSpeak = { showAdd = false; onAddSpeak() },
         )
     }
 }
@@ -189,6 +214,28 @@ private fun Header(state: HomeUiState, onMonthSelected: (MonthRange) -> Unit) {
         Text("Hisaab", style = MaterialTheme.typography.headlineMedium, color = Teal)
         Spacer(Modifier.weight(1f))
         if (!state.loading) MonthPickerButton(state.month, onMonthSelected)
+    }
+}
+
+/** A note about something just added: either it landed in an earlier month, or it may duplicate another entry. */
+@Composable
+private fun NoticeBanner(notice: HomeNotice, onDismiss: () -> Unit, onView: () -> Unit, onRemove: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AmberTint).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Outlined.WarningAmber, null, tint = Amber)
+            Text(notice.text, style = MaterialTheme.typography.bodyMedium, color = Amber)
+        }
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (notice.isDuplicate) "Keep both" else "Dismiss", color = Amber) }
+            if (notice.isDuplicate) {
+                TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text("Remove this one", color = Amber, fontWeight = FontWeight.Bold) }
+            } else {
+                TextButton(onClick = onView, modifier = Modifier.heightIn(min = 48.dp)) { Text("View", color = Amber, fontWeight = FontWeight.Bold) }
+            }
+        }
     }
 }
 

@@ -101,8 +101,8 @@ object DemoData {
 
         db.transactionDao().insertAll(
             listOf(
-                // Food: 6,200
-                txn("Imtiaz", 1250, Categories.FOOD, "hbl", at(0, 15, 20)),
+                // Food: 4,950
+                txn("Imtiaz", 1250, Categories.SHOPPING, "hbl", at(0, 15, 20)),
                 txn("Cafe Aylanto", 650, Categories.FOOD, "hbl", at(1, 20, 5)),
                 txn("Kababjees", 1800, Categories.FOOD, "sadapay", at(3, 21, 10)),
                 txn("Savour Foods", 1500, Categories.FOOD, "hbl", at(5, 13, 45)),
@@ -115,20 +115,20 @@ object DemoData {
                 txn("Uber", 500, Categories.TRANSPORT, "hbl", at(6, 8, 40)),
                 // Bills: 2,800
                 txn("K-Electric", 2800, Categories.BILLS, "hbl", at(0, 11, 35)),
-                // Shopping: 1,900
+                // Shopping: 4,270 (Imtiaz is a supermarket, so Shopping)
                 txn("Khaadi", 1900, Categories.SHOPPING, "hbl", at(0, 10, 15)),
                 // Mobile: 900
                 txn("Jazz", 900, Categories.BILLS, "nayapay", at(0, 9, 40)),
-                // Other: 3,520
+                // Healthcare, subscriptions and cash withdrawals
                 txn("Clinix Pharmacy", 1200, Categories.HEALTHCARE, "hbl", at(3, 16, 20)),
                 txn("Netflix", 1200, Categories.SUBSCRIPTIONS, "hbl", at(8, 9, 0)),
-                txn("Stationery", 1120, Categories.OTHER, "cash", at(9, 12, 10)),
+                txn("Stationery", 1120, Categories.SHOPPING, "cash", at(9, 12, 10)),
                 // Needs review: 2,400 total, kept out of every total
-                txn("Daraz", 1200, null, "hbl", at(1, 22, 30), TxnStatus.UNCLEAR, 0.55f, ReviewReason.CATEGORY_UNCLEAR),
+                txn("Hamza Traders", 1200, null, "hbl", at(1, 22, 30), TxnStatus.UNCLEAR, 0.55f, ReviewReason.CATEGORY_UNCLEAR),
                 txn("ATM withdrawal", 800, Categories.OTHER, "hbl", at(2, 12, 0), TxnStatus.UNCLEAR, 0.6f, ReviewReason.CASH_WITHDRAWAL),
                 txn("Wallet payment", 400, null, "nayapay", at(2, 18, 45), TxnStatus.UNCLEAR, 0.5f, ReviewReason.MERCHANT_MISSING),
-                // Last month, for Insights comparisons: Food 4,430 in the first 18 days
-                txn("Imtiaz", 1500, Categories.FOOD, "hbl", inMonthsAgo(1, 2)),
+                // Last month, for Insights comparisons: Food 2,930 in the first 18 days
+                txn("Imtiaz", 1500, Categories.SHOPPING, "hbl", inMonthsAgo(1, 2)),
                 txn("Savour Foods", 1180, Categories.FOOD, "hbl", inMonthsAgo(1, 6)),
                 txn("Kababjees", 900, Categories.FOOD, "sadapay", inMonthsAgo(1, 10)),
                 txn("Cafe Aylanto", 850, Categories.FOOD, "hbl", inMonthsAgo(1, 15)),
@@ -139,7 +139,7 @@ object DemoData {
                 txn("Netflix", 1200, Categories.SUBSCRIPTIONS, "hbl", inMonthsAgo(1, 8, 9)),
                 // Two months ago
                 txn("Netflix", 1200, Categories.SUBSCRIPTIONS, "hbl", inMonthsAgo(2, 8, 9)),
-                txn("Imtiaz", 2100, Categories.FOOD, "hbl", inMonthsAgo(2, 9)),
+                txn("Imtiaz", 2100, Categories.SHOPPING, "hbl", inMonthsAgo(2, 9)),
                 txn("K-Electric", 2400, Categories.BILLS, "hbl", inMonthsAgo(2, 5)),
             )
         )

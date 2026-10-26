@@ -11,7 +11,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
+import com.example.hisaab.data.categorize.MerchantDictionary
 import com.example.hisaab.data.categorize.RuleBasedCategorizer
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.AssistChip
 import com.example.hisaab.data.model.Categories
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.theme.Teal
@@ -67,6 +71,14 @@ class RulesViewModel(private val app: HisaabApplication) : ViewModel() {
         }
     }
 
+    /** Gives a built-in place a different category of the user's own. Their rule is checked before the built-in list. */
+    fun override(place: String, category: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val token = app.repository.saveRule(place, category)
+            app.undo.show("$place will now be $category. Existing transactions keep their category.", token)
+        }
+    }
+
     fun delete(rule: CategoryRuleEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             val dao = app.database.categoryRuleDao()
@@ -84,7 +96,19 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
     editing?.let { rule ->
         EditRuleDialog(rule, onDismiss = { editing = null }, onSave = { merchant, category -> vm.update(rule, merchant, category); editing = null })
     }
+    var changingPlace by remember { mutableStateOf<Pair<String, String>?>(null) }
+    changingPlace?.let { (place, category) ->
+        EditRuleDialog(
+            CategoryRuleEntity(merchantKey = RuleBasedCategorizer.normalize(place), category = category, createdAt = System.currentTimeMillis()),
+            onDismiss = { changingPlace = null },
+            onSave = { merchant, chosen -> vm.override(merchant, chosen); changingPlace = null },
+        )
+    }
+    val builtIn = remember { MerchantDictionary.builtIn() }
+    var open by remember { mutableStateOf(setOf<String>()) }
     ScreenColumn(topBar = { HisaabTopBar("Category rules", onBack) }) {
+        Text("Your rules", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
         Text(
             "When you change a category, Hisaab can remember it for future transactions from the same merchant. Existing transactions are never changed by a rule.",
             style = MaterialTheme.typography.bodySmall,
@@ -119,6 +143,52 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
                 }
             }
         }
+
+        Spacer(Modifier.height(24.dp))
+        Text("Built-in places", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Hisaab already knows these common places in Pakistan, so they are categorised automatically. Tap one to give it a different category. Your own rules above always come first.",
+            style = MaterialTheme.typography.bodySmall,
+            color = InkMuted,
+        )
+        Spacer(Modifier.height(12.dp))
+        builtIn.forEach { (category, places) ->
+            val style = categoryStyle(category)
+            val expanded = category in open
+            Card(border = true) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button, onClickLabel = if (expanded) "Hide the $category places" else "Show the $category places") {
+                            open = if (expanded) open - category else open + category
+                        }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(style.icon, null, tint = style.color, modifier = Modifier.size(22.dp))
+                    Text(category, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("${places.size} places", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                    Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = InkMuted)
+                }
+                if (expanded) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        places.forEach { place ->
+                            AssistChip(
+                                onClick = { changingPlace = place to category },
+                                label = { Text(place) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 

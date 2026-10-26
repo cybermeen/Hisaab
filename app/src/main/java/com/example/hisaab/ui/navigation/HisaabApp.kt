@@ -52,6 +52,7 @@ import com.example.hisaab.ui.components.UndoToast
 import com.example.hisaab.ui.screens.budget.BudgetScreen
 import com.example.hisaab.ui.screens.detail.DetailScreen
 import com.example.hisaab.ui.screens.entry.EntryScreen
+import com.example.hisaab.ui.screens.voice.VoiceScreen
 import com.example.hisaab.ui.screens.entry.EntryViewModel
 import com.example.hisaab.ui.screens.insights.InsightsScreen
 import com.example.hisaab.ui.screens.review.ClashScreen
@@ -92,6 +93,7 @@ object Routes {
 
     const val ENTRY = "entry?txnId={txnId}&category={category}&amount={amount}&note={note}&at={at}&source={source}"
     const val DETAIL = "detail/{txnId}"
+    const val VOICE = "voice"
     const val REVIEW = "review"
     const val CLASH = "clash/{groupId}"
     const val CAPTURE_HEALTH = "capture_health"
@@ -234,6 +236,7 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
     composable(TopLevelDestination.Home.route) {
         HomeScreen(
             onAddType = { category -> nav.navigate(Routes.entry(category = category)) },
+            onAddSpeak = { nav.navigate(Routes.VOICE) },
             onReviewClick = { nav.navigate(Routes.REVIEW) },
             onViewAllClick = { nav.switchTab(TopLevelDestination.Transactions.route) },
             onCaptureStatusClick = { nav.navigate(Routes.CAPTURE_HEALTH) },
@@ -267,6 +270,7 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
     }
     composable(Routes.CAPTURE_HEALTH) { CaptureHealthScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.RULES) { RulesScreen(onBack = { nav.popBackStack() }) }
+    composable(Routes.VOICE) { VoiceScreen(onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() }) }
     composable(Routes.BUDGET, arguments = listOf(navArgument("month") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
         BudgetScreen(monthKey = entry.arguments?.getString("month"), onBack = { nav.popBackStack() })
     }

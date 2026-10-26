@@ -190,7 +190,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(8.dp))
         NavRow(Icons.Outlined.Sync, "Capture health and sources", "See what was captured and reconnect a source.", onCaptureHealth)
         Spacer(Modifier.height(12.dp))
-        NavRow(Icons.Outlined.Rule, "Category rules", "Rules you created by changing a category.", onRules)
+        NavRow(Icons.Outlined.Rule, "Category rules", "Your rules, and the places Hisaab already knows.", onRules)
         Spacer(Modifier.height(12.dp))
         NavRow(Icons.Outlined.Download, "Export all data (CSV)", "Save every transaction to a file you choose.", onClick = {
             exportLauncher.launch("hisaab-transactions-${Months.containing(System.currentTimeMillis()).key}.csv")

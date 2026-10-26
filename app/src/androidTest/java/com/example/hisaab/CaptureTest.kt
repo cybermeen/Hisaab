@@ -50,7 +50,7 @@ class CaptureTest {
         assertEquals(CaptureResult.SAVED, send(hbl, "PKR 450 spent at Imtiaz Super Market on card ending 4471."))
         val txn = db.transactionDao().getAll().single()
         assertEquals(45_000L, txn.amountMinor)
-        assertEquals("Food", txn.category)
+        assertEquals("Shopping", txn.category)
         assertEquals(TxnStatus.CONFIRMED, txn.status)
     }
 
@@ -134,7 +134,7 @@ class CaptureTest {
         repository.setCategory(txn, "Bills")
         val history = db.auditLogDao().observeForTransaction(txn.txnId).first()
         assertEquals("category", history.single().field)
-        assertEquals("Food", history.single().oldValue)
+        assertEquals("Shopping", history.single().oldValue)
         assertNull(history.firstOrNull { it.field == "amount" })
     }
 }

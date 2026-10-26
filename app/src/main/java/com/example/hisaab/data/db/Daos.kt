@@ -101,6 +101,17 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE occurredAt >= :start AND occurredAt < :end AND $VISIBLE")
     fun observeVisibleCount(start: Long, end: Long): Flow<Int>
 
+    /** Records added since [since] (by capture or by hand), for the notices on Home. */
+    @Query("SELECT * FROM transactions WHERE createdAt >= :since AND $VISIBLE ORDER BY createdAt DESC")
+    fun observeAddedSince(since: Long): Flow<List<TransactionEntity>>
+
+    /** Records of the same amount in a window, from any source: possible duplicates of a manual entry. */
+    @Query(
+        "SELECT * FROM transactions WHERE amountMinor = :amountMinor AND txnId != :txnId " +
+            "AND occurredAt BETWEEN :from AND :to AND status IN ('CONFIRMED', 'UNCLEAR')"
+    )
+    suspend fun findSameAmount(txnId: String, amountMinor: Long, from: Long, to: Long): List<TransactionEntity>
+
     /** When the capture engine last saved something; null if it never has. */
     @Query("SELECT MAX(createdAt) FROM transactions WHERE channel IN ('SMS', 'NOTIFICATION')")
     fun observeLastCaptureAt(): Flow<Long?>
