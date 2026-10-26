@@ -32,7 +32,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.LightbulbCircle
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,6 +73,7 @@ import com.example.hisaab.ui.components.ScreenColumn
 import com.example.hisaab.ui.components.categoryStyle
 import com.example.hisaab.ui.components.formatMoney
 import com.example.hisaab.ui.theme.Berry
+import com.example.hisaab.ui.theme.Amber
 import com.example.hisaab.ui.theme.InkMuted
 import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.ui.theme.TealTint
@@ -166,7 +168,7 @@ fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel =
         if (state.categories.isEmpty() && !state.loading) {
             SpentCard(state, onClick = { onBudget(state.month.key) })
             Spacer(Modifier.height(12.dp))
-            InfoBox("Nothing counted in this month yet. Insights appear once there is some spending.")
+            InfoBox("Nothing counted this month yet.")
             return@ScreenColumn
         }
         DailyChart(
@@ -179,12 +181,12 @@ fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel =
         Spacer(Modifier.height(16.dp))
         Text("Where your money went", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
-        Card(border = true) { CategoryPie(state.categories, Modifier.padding(16.dp)) }
+        Card { CategoryPie(state.categories, Modifier.padding(16.dp)) }
         Spacer(Modifier.height(16.dp))
         Text("Things worth knowing", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         if (state.insights.isEmpty()) {
-            InfoBox("Nothing stands out yet. We only speak up when there is something clear to say.")
+            InfoBox("Nothing stands out yet.")
         } else {
             state.insights.forEach { InsightCard(it); Spacer(Modifier.height(10.dp)) }
         }
@@ -219,12 +221,20 @@ private fun SpentCard(state: InsightsUiState, onClick: () -> Unit) {
 
 @Composable
 private fun InsightCard(insight: Insight) {
-    var showWhy by remember(insight.id) { mutableStateOf(false) }
-    Card(border = true) {
+    Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Outlined.LightbulbCircle, null, tint = Teal, modifier = Modifier.size(20.dp))
-                Text(insight.headline, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // A yellow warning icon for something to act on, the blue info icon for everything else.
+                if (insight.warning) Icon(Icons.Outlined.WarningAmber, "Warning", tint = Amber, modifier = Modifier.size(28.dp))
+                else Icon(Icons.Outlined.Info, "Information", tint = Teal, modifier = Modifier.size(28.dp))
+                Text(
+                    insight.headline,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // The same colour as the icon, so the kind of insight reads at a glance.
+                    color = if (insight.warning) Amber else Teal,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
             Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
             insight.compare?.let { Spacer(Modifier.height(6.dp)); CompareBar(it) }
@@ -237,16 +247,6 @@ private fun InsightCard(insight: Insight) {
                         }
                     }
                 }
-            }
-            TextButton(onClick = { showWhy = !showWhy }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (showWhy) "Hide" else "Why am I seeing this?", color = Teal)
-            }
-            if (showWhy) {
-                Text(
-                    insight.why,
-                    style = MaterialTheme.typography.bodySmall, color = InkMuted,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealTint).padding(12.dp),
-                )
             }
         }
     }

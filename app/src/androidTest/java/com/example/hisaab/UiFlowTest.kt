@@ -21,6 +21,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.hisaab.data.model.BudgetEntity
 import com.example.hisaab.data.model.Categories
+import com.example.hisaab.data.model.Channel
+import com.example.hisaab.data.model.Direction
+import com.example.hisaab.data.model.TransactionEntity
+import com.example.hisaab.data.model.TxnStatus
 import com.example.hisaab.data.seed.DemoData
 import com.example.hisaab.util.Months
 import kotlinx.coroutines.flow.first
@@ -54,7 +58,7 @@ class UiFlowTest {
     @After
     fun tearDown() { scenario?.close() }
 
-    private fun key(vararg digits: String) = digits.forEach { rule.onNodeWithContentDescription(it).performScrollTo().performClick() }
+    private fun typeAmount(text: String) = rule.onNodeWithContentDescription("Amount in rupees").performTextInput(text)
 
     private fun openEntry() {
         rule.onNodeWithContentDescription("Add a cash expense").performClick()
@@ -70,13 +74,13 @@ class UiFlowTest {
         rule.onNodeWithText("Save").performClick()
         rule.onNodeWithText("Add cash expense").assertIsDisplayed()
 
-        key("4", "5", "0")
-        rule.onNodeWithText("Rs 450").assertIsDisplayed()
+        typeAmount("450")
+        rule.onNodeWithText("450").assertIsDisplayed()
         // More expands the extra categories, and the note box can be reached and typed into.
         rule.onNodeWithText("More").performScrollTo().performClick()
         rule.onNodeWithText("Healthcare").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Healthcare").performClick()
-        rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("clinic visit")
+        rule.onNode(hasSetTextAction() and !hasContentDescription("Amount in rupees")).performScrollTo().performTextInput("clinic visit")
         rule.onNode(hasText("clinic visit")).assertIsDisplayed()
         rule.onNodeWithText("Save").performClick()
         rule.waitForIdle()
@@ -84,6 +88,67 @@ class UiFlowTest {
         val saved = runBlocking { app.database.transactionDao().getAll() }.first { it.note == "clinic visit" }
         assertEquals(45_000L, saved.amountMinor)
         assertEquals("Healthcare", saved.category)
+    }
+
+    @Test
+    fun speakingOrTypingSeveralExpensesAddsThemTogetherAndUndoRemovesThemAll() {
+        val existing = runBlocking { app.database.transactionDao().getAll() }.map { it.txnId }.toSet()
+        val before = existing.size
+        rule.onNodeWithContentDescription("Add a cash expense").performClick()
+        rule.onNodeWithText("Speak").performClick()
+        rule.onNodeWithText("Say what you spent").assertIsDisplayed()
+        rule.onNodeWithText("Type instead").performClick()
+        // One expense per line: Enter is the separator, no need to say "next".
+        rule.onNodeWithContentDescription("Type your expenses").performTextInput("500, Imtiaz, Shopping\n300, Careem, Transport\n450, Zxq Traders")
+        rule.onNodeWithText("Read it").performScrollTo().performClick()
+        rule.onNodeWithText("3 expenses heard").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("1 without a category.", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Save 3 expenses").performScrollTo().performClick()
+        rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().count() } == before + 3 }
+        val added = runBlocking { app.database.transactionDao().getAll() }.filter { it.txnId !in existing }
+        assertEquals(setOf(50_000L, 30_000L, 45_000L), added.map { it.amountMinor }.toSet())
+        assertEquals("Shopping", added.first { it.amountMinor == 50_000L }.category)
+        assertEquals("Imtiaz Super Market", added.first { it.amountMinor == 50_000L }.merchant)
+        assertEquals("Transport", added.first { it.amountMinor == 30_000L }.category)
+        assertEquals("Careem", added.first { it.amountMinor == 30_000L }.merchant)
+        // The one the app could not place waits in Review instead of being guessed.
+        assertNull(added.first { it.amountMinor == 45_000L }.category)
+        assertEquals(com.example.hisaab.data.model.TxnStatus.UNCLEAR, added.first { it.amountMinor == 45_000L }.status)
+
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().count() } == before }
+    }
+
+    @Test
+    fun aRepeatedAmountShowsAPossibleDuplicateNoticeAndRemovingItCanBeUndone() {
+        val now = System.currentTimeMillis()
+        fun cash(id: String, at: Long, created: Long) = TransactionEntity(
+            txnId = id, amountMinor = 77_700, direction = Direction.DEBIT, occurredAt = at, merchant = "Zxq Traders", category = "Shopping",
+            sourceId = "cash", channel = Channel.MANUAL, status = TxnStatus.CONFIRMED, createdAt = created, updatedAt = created,
+        )
+        runBlocking { app.database.transactionDao().insertAll(listOf(cash("txn_dup1", now - 3 * 86_400_000L, now - 3 * 86_400_000L), cash("txn_dup2", now - 60_000L, now))) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("may duplicate", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Remove this one").performClick()
+        rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().get("txn_dup2") }?.status == TxnStatus.REJECTED }
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().get("txn_dup2") }?.status == TxnStatus.CONFIRMED }
+    }
+
+    @Test
+    fun aCapturedTransactionDatedInAnEarlierMonthShowsALateArrivalNotice() {
+        val now = System.currentTimeMillis()
+        val earlier = Months.containing(now).start - 5 * 86_400_000L
+        runBlocking {
+            app.database.transactionDao().insert(
+                TransactionEntity(
+                    txnId = "txn_late1", amountMinor = 123_400, direction = Direction.DEBIT, occurredAt = earlier, merchant = "Khaadi", category = "Shopping",
+                    sourceId = "hbl", channel = Channel.SMS, status = TxnStatus.CONFIRMED, createdAt = now, updatedAt = now,
+                )
+            )
+        }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Added to", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Dismiss").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Added to", substring = true).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
@@ -131,6 +196,14 @@ class UiFlowTest {
 
     @Test
     fun insightsShowChartPieAndDetectedPatterns() {
+        // A spike needs four earlier weeks to compare with, so add them relative to today instead of relying on the demo ledger's dates.
+        val now = System.currentTimeMillis()
+        fun entertainment(daysAgo: Int, rupees: Long) = TransactionEntity(
+            txnId = "txn_spk$daysAgo", amountMinor = rupees * 100, direction = Direction.DEBIT, occurredAt = now - daysAgo * 86_400_000L - 60_000L,
+            merchant = "Cinepax", category = "Entertainment", sourceId = "cash", channel = Channel.MANUAL, status = TxnStatus.CONFIRMED,
+            createdAt = now, updatedAt = now,
+        )
+        runBlocking { app.database.transactionDao().insertAll(listOf(entertainment(1, 4000), entertainment(10, 400), entertainment(20, 400))) }
         rule.onNodeWithText("Insights").performClick()
         rule.onNodeWithText("Daily spending", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Where your money went").performScrollTo().assertIsDisplayed()

@@ -29,7 +29,7 @@ fun TransactionEntity.toRowData(sources: Map<String, SourceEntity>, now: Long = 
         badge = when {
             status == TxnStatus.UNCLEAR -> RowBadge(reviewReason?.label ?: "Needs review", PillKind.Warning)
             status == TxnStatus.POSSIBLE_DUPLICATE -> RowBadge("Possible duplicate", PillKind.Danger)
-            isTransfer -> RowBadge("Transfer", PillKind.Neutral)
+            isTransfer -> RowBadge("Own accounts", PillKind.Neutral)
             direction == Direction.CREDIT -> RowBadge("Credit", PillKind.Good)
             else -> null
         },

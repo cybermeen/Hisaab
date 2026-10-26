@@ -52,6 +52,22 @@ class AppSettings(context: Context) {
         get() = prefs.getLong(KEY_CATCH_UP, 0L)
         set(value) = prefs.edit().putLong(KEY_CATCH_UP, value).apply()
 
+    /** When capture first stopped working (a permission was taken away); 0 while it is working. */
+    var captureIssueSince: Long
+        get() = prefs.getLong(KEY_ISSUE_SINCE, 0L)
+        set(value) = prefs.edit().putLong(KEY_ISSUE_SINCE, value).apply()
+
+    private val _dismissedNotices = MutableStateFlow(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty().toSet())
+
+    /** Home notices (late arrivals, possible duplicates) the user has already dismissed or answered. */
+    val dismissedNotices: StateFlow<Set<String>> = _dismissedNotices.asStateFlow()
+
+    fun dismissNotice(id: String) {
+        val updated = (_dismissedNotices.value + id).toList().takeLast(200).toSet()
+        prefs.edit().putStringSet(KEY_DISMISSED, updated).apply()
+        _dismissedNotices.value = updated
+    }
+
     /** Wipes every preference. Used by "Delete all data". */
     fun resetAll() {
         prefs.edit().clear().apply()
@@ -59,6 +75,7 @@ class AppSettings(context: Context) {
         _onboardingComplete.value = false
         _capturePaused.value = false
         _appLock.value = false
+        _dismissedNotices.value = emptySet()
     }
 
     private companion object {
@@ -67,5 +84,7 @@ class AppSettings(context: Context) {
         const val KEY_PAUSED = "capture_paused"
         const val KEY_APP_LOCK = "app_lock"
         const val KEY_CATCH_UP = "last_catch_up"
+        const val KEY_ISSUE_SINCE = "capture_issue_since"
+        const val KEY_DISMISSED = "dismissed_notices"
     }
 }

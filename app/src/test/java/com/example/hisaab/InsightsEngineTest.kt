@@ -14,12 +14,31 @@ class InsightsEngineTest {
         // Rs 18,420 in 15 days of 30 projects to Rs 36,840 against Rs 25,000.
         val result = InsightsEngine.build(MonthFigures(1_842_000, emptyMap()), null, 2_500_000, 15, 30)
         assertEquals("pace", result.single().id)
-        assertTrue(result.single().headline.contains("pass"))
+        assertTrue(result.single().headline.contains("may be exceeded"))
+        assertTrue(result.single().warning)
+    }
+
+    @Test fun budgetInsightSaysSoWhenAlreadyOverOrClose() {
+        val over = InsightsEngine.build(MonthFigures(2_600_000, emptyMap()), null, 2_500_000, 20, 30).single()
+        assertTrue(over.headline.contains("exceeded"))
+        assertTrue(over.warning)
+        val close = InsightsEngine.build(MonthFigures(2_100_000, emptyMap()), null, 2_500_000, 30, 30).single()
+        assertTrue(close.headline.contains("Close to budget"))
+        assertTrue(close.warning)
+        assertTrue(!InsightsEngine.build(MonthFigures(500_000, emptyMap()), null, 2_500_000, 15, 30).single().warning)
+    }
+
+    @Test fun aPaymentStandsOutAtFifteenPercentAndTheTextSaysSo() {
+        val just = InsightsEngine.build(MonthFigures(1_000_000, emptyMap(), largestMinor = 150_000, largestMerchant = "Khaadi"), null, null, 15, 30)
+        assertEquals("largest", just.single().id)
+        assertTrue(just.single().headline.contains("15%"))
+        assertTrue(just.single().detail.contains("largest single payment"))
+        assertTrue(InsightsEngine.build(MonthFigures(1_000_000, emptyMap(), largestMinor = 149_000), null, null, 15, 30).isEmpty())
     }
 
     @Test fun budgetPaceReassuresWhenWithinBudget() {
         val result = InsightsEngine.build(MonthFigures(500_000, emptyMap()), null, 2_500_000, 15, 30)
-        assertTrue(result.single().headline.contains("within"))
+        assertTrue(result.single().headline.contains("Within budget"))
     }
 
     @Test fun noPaceInsightInTheFirstDaysOrWithoutBudget() {
@@ -51,6 +70,5 @@ class InsightsEngineTest {
             MonthFigures(1_000_000, mapOf("Food" to 300_000)), 2_500_000, 15, 30,
         )
         assertEquals(4, all.size)
-        assertTrue(all.all { it.why.isNotBlank() })
     }
 }

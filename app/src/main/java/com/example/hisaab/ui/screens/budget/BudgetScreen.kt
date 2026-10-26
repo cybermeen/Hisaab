@@ -151,11 +151,11 @@ fun BudgetScreen(monthKey: String?, onBack: () -> Unit, vm: BudgetViewModel = ap
             }
         }
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = RedText, modifier = Modifier.padding(bottom = 6.dp)) }
-        InfoBox("A budget is a guide. Hisaab will show how you are doing against it, but it never stops you from spending.")
+        InfoBox("A budget is a guide, not a limit.")
         Spacer(Modifier.height(16.dp))
         PrimaryButton("Save budget", {
             val bad = (listOf(overallText) + Categories.all.map { categoryText[it] ?: "" }).any { it.isNotBlank() && (Money.parseToMinor(it) ?: 0L) <= 0 }
-            if (bad) error = "Enter amounts above zero, or clear the box to remove a budget"
+            if (bad) error = "Enter an amount above zero, or clear the box."
             else vm.save(
                 buildMap {
                     put(BudgetEntity.OVERALL, overall)

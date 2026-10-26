@@ -65,11 +65,15 @@ class DetailViewModel(private val app: HisaabApplication, private val txnId: Str
         if (!always) return
         viewModelScope.launch(Dispatchers.IO) {
             val token = repo.saveRule(asked.merchant, asked.category)
-            app.undo.show("Done. Future ${asked.merchantLabel} payments will be ${asked.category}.", token)
+            app.undo.show("Future ${asked.merchantLabel} payments: ${asked.category}.", token)
         }
     }
 
-    fun setTransfer(on: Boolean) = run(if (on) "Marked as a transfer. It no longer counts as spending." else "Counted as spending again") { repo.setTransfer(it, on) }
+    /** A switch shows its own state, so unlike other changes it has no Undo toast. */
+    fun setTransfer(on: Boolean) {
+        val current = uiState.value.txn ?: return
+        viewModelScope.launch(Dispatchers.IO) { repo.setTransfer(current, on) }
+    }
     fun saveNote(note: String) {
         if (note != uiState.value.txn?.note) run("Note saved") { repo.setNote(it, note) }
     }

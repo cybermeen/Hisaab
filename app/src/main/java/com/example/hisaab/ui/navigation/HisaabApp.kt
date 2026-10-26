@@ -10,6 +10,7 @@ import com.example.hisaab.ui.theme.BarDark
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
@@ -47,11 +48,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.hisaab.HisaabApplication
+import com.example.hisaab.MainActivity
 import com.example.hisaab.ui.components.AppIcons
 import com.example.hisaab.ui.components.UndoToast
 import com.example.hisaab.ui.screens.budget.BudgetScreen
 import com.example.hisaab.ui.screens.detail.DetailScreen
 import com.example.hisaab.ui.screens.entry.EntryScreen
+import com.example.hisaab.ui.screens.voice.VoiceScreen
 import com.example.hisaab.ui.screens.entry.EntryViewModel
 import com.example.hisaab.ui.screens.insights.InsightsScreen
 import com.example.hisaab.ui.screens.review.ClashScreen
@@ -92,6 +95,7 @@ object Routes {
 
     const val ENTRY = "entry?txnId={txnId}&category={category}&amount={amount}&note={note}&at={at}&source={source}"
     const val DETAIL = "detail/{txnId}"
+    const val VOICE = "voice"
     const val REVIEW = "review"
     const val CLASH = "clash/{groupId}"
     const val CAPTURE_HEALTH = "capture_health"
@@ -118,7 +122,7 @@ object Routes {
 }
 
 @Composable
-fun HisaabApp() {
+fun HisaabApp(openTarget: String? = null, onOpenHandled: () -> Unit = {}) {
     val app = LocalContext.current.applicationContext as HisaabApplication
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -126,6 +130,17 @@ fun HisaabApp() {
     val showBottomBar = TopLevelDestination.entries.any { top -> currentDestination?.hierarchy?.any { it.route == top.route } == true }
     val toast by app.undo.toast.collectAsStateWithLifecycle()
     val startDestination = remember { if (app.settings.onboardingComplete.value) TopLevelDestination.Home.route else Routes.WELCOME }
+
+    // A tap on the home-screen widget opens the expense form or voice entry once setup is done.
+    LaunchedEffect(openTarget, backStackEntry != null) {
+        // The screens are not set up until the first back stack entry exists.
+        if (openTarget != null && backStackEntry != null) {
+            if (app.settings.onboardingComplete.value) {
+                navController.navigate(if (openTarget == MainActivity.OPEN_VOICE) Routes.VOICE else Routes.entry())
+            }
+            onOpenHandled()
+        }
+    }
 
     // Permissions can change in Android's settings while Hisaab is in the background; check again on return.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { app.captureMonitor.refresh() }
@@ -234,6 +249,7 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
     composable(TopLevelDestination.Home.route) {
         HomeScreen(
             onAddType = { category -> nav.navigate(Routes.entry(category = category)) },
+            onAddSpeak = { nav.navigate(Routes.VOICE) },
             onReviewClick = { nav.navigate(Routes.REVIEW) },
             onViewAllClick = { nav.switchTab(TopLevelDestination.Transactions.route) },
             onCaptureStatusClick = { nav.navigate(Routes.CAPTURE_HEALTH) },
@@ -267,6 +283,7 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
     }
     composable(Routes.CAPTURE_HEALTH) { CaptureHealthScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.RULES) { RulesScreen(onBack = { nav.popBackStack() }) }
+    composable(Routes.VOICE) { VoiceScreen(onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() }) }
     composable(Routes.BUDGET, arguments = listOf(navArgument("month") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
         BudgetScreen(monthKey = entry.arguments?.getString("month"), onBack = { nav.popBackStack() })
     }

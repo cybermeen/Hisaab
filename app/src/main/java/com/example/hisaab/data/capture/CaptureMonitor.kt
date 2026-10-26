@@ -31,6 +31,8 @@ data class SourceStatus(val source: SourceEntity, val status: CaptureStatus)
 data class CaptureStatusInfo(
     val overall: CaptureStatus = CaptureStatus.NOT_SET_UP,
     val sources: List<SourceStatus> = emptyList(),
+    /** When capture first stopped working; null while it is working. */
+    val issueSince: Long? = null,
 )
 
 class CaptureMonitor(
@@ -58,7 +60,9 @@ class CaptureMonitor(
             perSource.any { it.status == CaptureStatus.DISCONNECTED } -> CaptureStatus.DISCONNECTED
             else -> CaptureStatus.ACTIVE
         }
-        CaptureStatusInfo(overall, perSource)
+        if (overall != CaptureStatus.DISCONNECTED) settings.captureIssueSince = 0L
+        else if (settings.captureIssueSince == 0L) settings.captureIssueSince = System.currentTimeMillis()
+        CaptureStatusInfo(overall, perSource, settings.captureIssueSince.takeIf { it > 0 })
     }
 
     private fun statusOf(source: SourceEntity, permissions: PermissionState, capturePaused: Boolean): CaptureStatus = when {

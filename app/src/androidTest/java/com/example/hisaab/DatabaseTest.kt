@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,11 +44,13 @@ class DatabaseTest {
         assertEquals(240_000L, excluded.amountMinor)
 
         val totals = dao.observeCategoryTotals(month.start, month.end).first().associate { it.category to it.totalMinor }
-        assertEquals(620_000L, totals["Food"])
+        // The Figma lists Imtiaz under Food; a supermarket is Shopping everywhere in the app, so the demo does too.
+        assertEquals(495_000L, totals["Food"])
+        assertEquals(427_000L, totals["Shopping"])
         assertEquals(370_000L, totals["Bills"])
         assertEquals(120_000L, totals["Healthcare"])
         assertEquals(120_000L, totals["Subscriptions"])
-        assertEquals(112_000L, totals["Other"])
+        assertNull(totals["Other"])
     }
 
     @Test

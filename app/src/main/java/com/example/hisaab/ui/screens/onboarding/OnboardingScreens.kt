@@ -187,7 +187,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit, vm: OnboardingViewModel = onboarding
     OnboardingFrame(
         step = 1, label = "Welcome · 1/6", onBack = null,
         title = "Your spending, recorded without typing.",
-        subtitle = "A quiet ledger for everyday spending. No bank login. No account to create.",
+        subtitle = "No bank login. No account.",
         buttons = {
             PrimaryButton("Get started", onClick = onGetStarted)
             SecondaryButton("How it works", onClick = { showHow = true })
@@ -204,7 +204,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit, vm: OnboardingViewModel = onboarding
         ) {
             Text("How it works", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Select your sources, allow access, then review anything uncertain. Cash is always available to add yourself.",
+                "Pick your sources, allow access, then review anything unclear. Add cash yourself.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -222,9 +222,9 @@ fun WelcomeScreen(onGetStarted: () -> Unit, vm: OnboardingViewModel = onboarding
             text = {
                 Text(
                     "1. You pick the banks and wallets you use.\n" +
-                        "2. Hisaab reads only their messages and alerts, on this phone.\n" +
-                        "3. Clear ones are recorded for you. Unclear ones wait for your confirmation and are not counted until you do.\n" +
-                        "4. Cash is added by you in a few taps.",
+                        "2. Hisaab reads only their messages, on this phone.\n" +
+                        "3. Clear ones are recorded. Unclear ones wait for you and are not counted.\n" +
+                        "4. You add cash yourself.",
                 )
             },
         )
@@ -257,7 +257,7 @@ fun SourcesScreen(onBack: () -> Unit, onContinue: (hasBank: Boolean, hasWallet: 
     OnboardingFrame(
         step = 2, label = "Sources · 2/6", onBack = onBack,
         title = "Choose your sources",
-        subtitle = "Select the banks and wallets you use. Only selected sources are processed.",
+        subtitle = "Select your banks and wallets. Only these are read.",
         buttons = {
             PrimaryButton("Continue", enabled = ready, onClick = { vm.saveSources { onContinue(vm.hasBank, vm.hasWallet) } })
         },
@@ -357,7 +357,7 @@ fun SmsPermissionScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingVi
     OnboardingFrame(
         step = 3, label = "SMS · 3/6", onBack = onBack,
         title = "Read bank SMS",
-        subtitle = "We read only messages from the senders you picked. Everything else is ignored.",
+        subtitle = "Only messages from your selected senders are read.",
         buttons = {
             if (granted) {
                 PrimaryButton("Continue", onClick = onNext)
@@ -395,7 +395,7 @@ fun SmsPermissionScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingVi
             Card(border = true) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Android blocked this permission", style = MaterialTheme.typography.titleMedium)
-                    Text("Apps installed outside the Play Store need one extra step:", style = MaterialTheme.typography.bodySmall)
+                    Text("Apps from outside the Play Store need one more step:", style = MaterialTheme.typography.bodySmall)
                     listOf(
                         "Tap Open app info below",
                         "Tap the ⋮ menu and choose Allow restricted settings",
@@ -407,8 +407,8 @@ fun SmsPermissionScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingVi
         Spacer(Modifier.height(16.dp))
         WhatWeDontDo(listOf("No personal chats", "No OTP storage", "No sending messages"))
         Spacer(Modifier.height(12.dp))
-        if (granted) InfoBox("SMS access is allowed. Only your selected senders are read.", icon = Icons.Outlined.CheckCircle, tint = GreenText, background = GreenSoft)
-        else InfoBox("Android will ask for SMS access. You can skip and add transactions manually.")
+        if (granted) InfoBox("SMS access allowed. Only your selected senders are read.", icon = Icons.Outlined.CheckCircle, tint = GreenText, background = GreenSoft)
+        else InfoBox("Android will ask for SMS access. You can skip and add by hand.")
     }
 }
 
@@ -447,7 +447,7 @@ fun NotificationAccessScreen(onBack: () -> Unit, onNext: () -> Unit, onPrivacy: 
     OnboardingFrame(
         step = 4, label = "Notifications · 4/6", onBack = onBack,
         title = "Read wallet alerts",
-        subtitle = "Enable notification access in Android settings. This reads wallet alerts; it is not permission to post notifications.",
+        subtitle = "Turn on notification access in Android settings to read wallet alerts.",
         buttons = {
             if (granted) {
                 PrimaryButton("Continue", onClick = onNext)
@@ -470,8 +470,8 @@ fun NotificationAccessScreen(onBack: () -> Unit, onNext: () -> Unit, onPrivacy: 
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "This permission technically lets apps see all notifications. We read only ${wallets.joinToString(" and ") { it.name }.ifEmpty { "your selected wallets" }} " +
-                    "and discard the rest, and you can check this any time in the Privacy Centre.",
+                "Android gives this permission for all notifications. Hisaab reads only ${wallets.joinToString(" and ") { it.name }.ifEmpty { "your selected wallets" }} " +
+                    "and discards the rest.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -489,11 +489,11 @@ fun NotificationAccessScreen(onBack: () -> Unit, onNext: () -> Unit, onPrivacy: 
         WhatWeDontDo(listOf("No personal chats or sending messages", "No OTP storage"))
         Spacer(Modifier.height(12.dp))
         if (granted) {
-            Text("Access granted. Hisaab only reads your selected wallets.", style = MaterialTheme.typography.bodySmall, color = GreenText)
+            Text("Access granted. Only your selected wallets are read.", style = MaterialTheme.typography.bodySmall, color = GreenText)
         } else {
-            Text("Grant opens Android settings; enable access for Hisaab.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text("Grant opens Android settings. Turn on access for Hisaab.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             Spacer(Modifier.height(8.dp))
-            InfoBox("If the switch is greyed out, open app info, tap the ⋮ menu and choose Allow restricted settings. Then try again.")
+            InfoBox("Switch greyed out? Open app info, tap ⋮, choose Allow restricted settings, then try again.")
         }
     }
 }
@@ -510,19 +510,19 @@ fun BackgroundActivityScreen(onBack: () -> Unit, onNext: () -> Unit, vm: Onboard
     OnboardingFrame(
         step = 5, label = "Background · 5/6", onBack = onBack,
         title = "Keep capture running",
-        subtitle = "Android may stop capture while Hisaab is inactive. Allow background activity so new alerts can reach your ledger.",
+        subtitle = "Android may stop capture when Hisaab is idle. Allow background activity.",
         buttons = {
             PrimaryButton("I've done this", onClick = onNext)
             SecondaryButton("Skip", onClick = onNext)
         },
     ) {
         if (permissions.batteryUnrestricted) {
-            InfoBox("Background activity is already unrestricted for Hisaab.", icon = Icons.Outlined.CheckCircle, tint = GreenText, background = GreenSoft)
+            InfoBox("Background activity is already allowed.", icon = Icons.Outlined.CheckCircle, tint = GreenText, background = GreenSoft)
         } else {
             Card {
                 Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Outlined.Info, null, tint = InkMuted, modifier = Modifier.size(20.dp))
-                    Text("Not confirmed yet. Use the example below to find the setting on your phone.", style = MaterialTheme.typography.bodySmall)
+                    Text("Not confirmed. Find the setting using the example below.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -532,7 +532,7 @@ fun BackgroundActivityScreen(onBack: () -> Unit, onNext: () -> Unit, vm: Onboard
             Text(device.title, style = MaterialTheme.typography.titleMedium)
             device.steps.forEachIndexed { i, step -> NumberedLine(i + 1, step) }
             Text(
-                "Android menu names vary by phone and version. This is an example${if (device.detected) "" else ", not a detected device"}.",
+                "Menu names vary by phone${if (device.detected) "" else ". This is an example"}.",
                 style = MaterialTheme.typography.bodySmall,
                 color = InkMuted,
             )
@@ -564,7 +564,7 @@ fun FirstSyncScreen(onBack: () -> Unit, onDone: () -> Unit, vm: OnboardingViewMo
             done.total == 0 -> "Nothing found yet."
             else -> "Found ${done.total} transaction${if (done.total == 1) "" else "s"} from the last 24 hours"
         },
-        subtitle = if (done != null && done.total == 0) "Capture starts from now. New alerts will appear on Home automatically." else null,
+        subtitle = if (done != null && done.total == 0) "New alerts will appear on Home." else null,
         buttons = {
             if (done != null) {
                 Text("Continue to Home", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.align(Alignment.CenterHorizontally))
