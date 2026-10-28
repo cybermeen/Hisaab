@@ -26,8 +26,8 @@ class BudgetStatusTest {
         assertTrue(isNearLimit(150_000, 100_000, 0, null))
     }
 
-    @Test fun overByIsOnlyReportedPastTheLimit() {
-        org.junit.Assert.assertNull(BudgetStatus.overBy(100_000, 100_000, 0, null))
+    @Test fun overByIsZeroAtTheLimitAndOnlyReportedFromThere() {
+        org.junit.Assert.assertEquals(0L, BudgetStatus.overBy(100_000, 100_000, 0, null))
         org.junit.Assert.assertNull(BudgetStatus.overBy(90_000, 100_000, 0, null))
         org.junit.Assert.assertEquals(50_000L, BudgetStatus.overBy(150_000, 100_000, 0, null))
         org.junit.Assert.assertEquals(20_000L, BudgetStatus.overBy(1, null, 1_020_000, 1_000_000))

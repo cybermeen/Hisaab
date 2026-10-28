@@ -1,5 +1,7 @@
 package com.example.hisaab.ui.components
 
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.Icons
 import androidx.compose.ui.text.drawText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.hisaab.data.insights.InsightCompare
 import com.example.hisaab.ui.theme.Berry
+import com.example.hisaab.ui.theme.OverBudgetRed
 import com.example.hisaab.ui.theme.InkMuted
 import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.ui.theme.TrackGrey
@@ -73,7 +76,7 @@ fun GradientBar(fraction: Float, color: Color, berryFrom: Float?, modifier: Modi
             val brush = if (berryFrom != null && filled > berryFrom) {
                 val start = (berryFrom / filled - 0.12f).coerceIn(0f, 0.98f)
                 val end = (berryFrom / filled + 0.12f).coerceIn(start + 0.01f, 1f)
-                Brush.horizontalGradient(start to color, end to Berry, 1f to Berry)
+                Brush.horizontalGradient(start to color, end to OverBudgetRed, 1f to OverBudgetRed)
             } else Brush.horizontalGradient(listOf(color, color))
             Box(Modifier.fillMaxWidth(filled).height(height).clip(CircleShape).background(brush))
         }
@@ -108,12 +111,12 @@ fun CategoryBars(bars: List<CategoryBar>, modifier: Modifier = Modifier, onClick
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp)
                     .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Set ${bar.name} budget") { onClick(bar) } else Modifier)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = "${bar.name}, $amount" + budgetText + (overText?.let { ", over budget by $it" } ?: if (bar.nearLimit) ", close to the budget limit" else "")
+                        contentDescription = "${bar.name}, $amount" + budgetText + (if (bar.overMinor == 0L) ", limit reached" else overText?.let { ", over budget by $it" } ?: if (bar.nearLimit) ", close to the budget limit" else "")
                     },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(style.icon, null, tint = if (bar.overMinor != null) Berry else style.color, modifier = Modifier.size(22.dp))
+                Icon(style.icon, null, tint = if (bar.overMinor != null) OverBudgetRed else style.color, modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f)) {
                     Row {
                         Text(bar.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.weight(1f))
@@ -121,16 +124,17 @@ fun CategoryBars(bars: List<CategoryBar>, modifier: Modifier = Modifier, onClick
                     }
                     GradientBar(fraction, style.color, berryFrom, Modifier.padding(top = 5.dp))
                     if (budget != null || bar.nearLimit || bar.overMinor != null) {
-                        val status = overText?.let { "Over budget by $it" } ?: if (bar.nearLimit) "close to limit" else null
+                        val status = if (bar.overMinor == 0L) "Limit reached" else overText?.let { "Over budget by $it" } ?: if (bar.nearLimit) "close to limit" else null
                         Text(
                             listOfNotNull(budget?.let { "of ${formatMoney(it)} budget" }, status).joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (bar.overMinor != null) FontWeight.SemiBold else null,
-                            color = if (bar.nearLimit || bar.overMinor != null) Berry else InkMuted,
+                            color = if (bar.nearLimit || bar.overMinor != null) OverBudgetRed else InkMuted,
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }
                 }
+                if (onClick != null) Icon(Icons.Outlined.ChevronRight, null, tint = InkMuted)
             }
         }
     }
@@ -249,7 +253,7 @@ fun DailyChart(title: String, points: List<DayPoint>, modifier: Modifier = Modif
         Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
         Spacer(Modifier.height(10.dp))
         if (points.size < 2 || peak == null || peak.amountMinor <= 0) {
-            Text("The line appears once you have spending on two different days.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+            Text("Shows once spending is on two different days.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
             return@Column
         }
         Text("Amount spent (Rs)", style = MaterialTheme.typography.labelMedium, color = Color.White)

@@ -13,6 +13,12 @@ val BerryTint = Color(0xFFFBE9F0)
 val Amber = Color(0xFF9A5B00)
 val AmberTint = Color(0xFFFEF3D7)
 
+/** Red always means "over the budget". It is paired with a warning icon and words, so it never relies on colour alone. */
+val OverBudgetRed = Color(0xFFC62828)
+
+/** The same red, lightened to stand out on the dark gradient card. */
+val OverBudgetRedOnDark = Color(0xFFFF8A80)
+
 val Ink = Color(0xFF1B2430)
 val InkMuted = Color(0xFF5B6574)
 val InkFaint = Color(0xFF9298A3)

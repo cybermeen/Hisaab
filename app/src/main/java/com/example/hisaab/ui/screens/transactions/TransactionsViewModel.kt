@@ -29,7 +29,7 @@ import java.util.Date
 import java.util.Locale
 
 enum class StatusFilter(val label: String) {
-    ALL("All"), SPENDING("Spending"), INCOME("Income"), TRANSFERS("Transfers"), REVIEW("Needs review")
+    ALL("All"), SPENDING("Spending"), INCOME("Income"), TRANSFERS("Own accounts"), REVIEW("Needs review")
 }
 
 data class Filters(

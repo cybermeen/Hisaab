@@ -79,7 +79,7 @@ fun ReviewScreen(
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 InfoBox(
-                    "${state.items.size} items (${formatMoney(state.totalMinor)}) are not counted in your total until you decide. Confirm each one or mark it not yours.",
+                    "${state.items.size} items, ${formatMoney(state.totalMinor)}, are not counted until reviewed.",
                 )
             }
             items(state.items, key = { it.txnId }) { txn ->
@@ -95,7 +95,7 @@ private fun ReviewCard(txn: TransactionEntity, state: ReviewUiState, vm: ReviewV
     val isDuplicate = txn.status == TxnStatus.POSSIBLE_DUPLICATE
     var picked by remember(txn.txnId) { mutableStateOf<String?>(null) }
     val needsCategory = txn.category == null && picked == null
-    Card(border = true) {
+    Card {
         TransactionRow(txn.toRowData(state.sources))
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(txn.reviewReason?.hint ?: "Check this before it is counted.", style = MaterialTheme.typography.bodySmall, color = InkMuted)

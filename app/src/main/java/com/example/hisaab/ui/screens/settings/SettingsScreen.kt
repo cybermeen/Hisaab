@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Pin
 import androidx.compose.material.icons.outlined.Rule
 import androidx.compose.material.icons.outlined.Shield
@@ -104,20 +105,44 @@ fun SettingsScreen(
     val overall = budgets.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor
 
     ScreenColumn(topBar = { HisaabTopBar("Settings", onBack = null) }) {
+        SectionTitle("Privacy")
+        Spacer(Modifier.height(8.dp))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.Shield, null, tint = InkNavy, modifier = Modifier.size(22.dp))
+                Text("Your data stays on this phone", style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                "Built from transaction alerts. No bank password.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        NavRow(Icons.Outlined.Shield, "Privacy Centre", "What is read, pause capture, delete data.", onPrivacy)
+        Spacer(Modifier.height(12.dp))
+        Card {
+            SwitchRow(Icons.Outlined.Lock, "App lock", "Ask for fingerprint, face or screen lock on opening.", appLock, vm::setAppLock)
+        }
+
+        Spacer(Modifier.height(20.dp))
+        SectionTitle("Capture")
+        Spacer(Modifier.height(8.dp))
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CaptureStatusChip(status.overall, captureStatusText(status.overall, lastCaptureAt), onClick = onCaptureHealth)
                 Text(
-                    "Digital transactions arrive automatically. Only cash needs manual entry.",
+                    "Bank and wallet payments arrive automatically. Add cash yourself.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
 
-        Spacer(Modifier.height(20.dp))
-        SectionTitle("Capture permissions")
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         Card {
             PermissionRow(
                 icon = Icons.Outlined.Sms,
@@ -154,35 +179,15 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        NavRow(Icons.Outlined.AccountBalanceWallet, "Monthly budget", "${overall?.let { formatMoney(it) } ?: "Not set"} · $monthLabel", onBudget)
-        Spacer(Modifier.height(12.dp))
         NavRow(Icons.Outlined.Sync, "Banks and wallets", "Choose which sources Hisaab reads", onSources)
-
-        Spacer(Modifier.height(16.dp))
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.Shield, null, tint = InkNavy, modifier = Modifier.size(22.dp))
-                Text("Your data, kept private", style = MaterialTheme.typography.titleMedium)
-            }
-            Text(
-                "Hisaab uses transaction alerts to build your ledger. It does not need your bank password or login.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        NavRow(Icons.Outlined.Shield, "Privacy Centre", "Inspect read sources, pause capture, and delete local data.", onPrivacy)
 
         Spacer(Modifier.height(20.dp))
         SectionTitle("Preferences")
         Spacer(Modifier.height(8.dp))
+        NavRow(Icons.Outlined.AccountBalanceWallet, "Monthly budget", "${overall?.let { formatMoney(it) } ?: "Not set"} · $monthLabel", onBudget)
+        Spacer(Modifier.height(12.dp))
         Card {
             SwitchRow(Icons.Outlined.Pin, "Show paisa", "Show Rs 1,250.00 instead of Rs 1,250.", showPaisa, vm::setShowPaisa)
-            HorizontalDivider(color = PanelBlue)
-            SwitchRow(Icons.Outlined.CheckCircle, "App lock", "Ask for your fingerprint, face or screen lock when Hisaab opens.", appLock, vm::setAppLock)
         }
 
         Spacer(Modifier.height(20.dp))
@@ -190,7 +195,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(8.dp))
         NavRow(Icons.Outlined.Sync, "Capture health and sources", "See what was captured and reconnect a source.", onCaptureHealth)
         Spacer(Modifier.height(12.dp))
-        NavRow(Icons.Outlined.Rule, "Category rules", "Rules you created by changing a category.", onRules)
+        NavRow(Icons.Outlined.Rule, "Category rules", "Your rules, and the places Hisaab already knows.", onRules)
         Spacer(Modifier.height(12.dp))
         NavRow(Icons.Outlined.Download, "Export all data (CSV)", "Save every transaction to a file you choose.", onClick = {
             exportLauncher.launch("hisaab-transactions-${Months.containing(System.currentTimeMillis()).key}.csv")

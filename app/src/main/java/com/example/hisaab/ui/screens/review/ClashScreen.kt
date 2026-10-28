@@ -71,13 +71,13 @@ fun ClashScreen(groupId: String, onBack: () -> Unit, vm: ClashViewModel = appVie
             Text("Nothing to compare here.", color = InkMuted)
             return@ScreenColumn
         }
-        InfoBox("These look like the same payment seen twice. Neither is counted until you decide.")
+        InfoBox("Looks like one payment seen twice. Neither is counted yet.")
         Spacer(Modifier.height(12.dp))
         group.forEach { txn ->
-            Card(border = true, modifier = Modifier.padding(bottom = 10.dp)) { TransactionRow(txn.toRowData(sources)) }
+            Card(modifier = Modifier.padding(bottom = 10.dp)) { TransactionRow(txn.toRowData(sources)) }
         }
         Text(
-            "Combining keeps one record and links the other, so nothing is lost.",
+            "Combining keeps one record and links the other.",
             style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(vertical = 8.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

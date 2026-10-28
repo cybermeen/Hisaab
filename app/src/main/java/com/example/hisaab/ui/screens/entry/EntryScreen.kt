@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
@@ -38,6 +40,8 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,14 +99,34 @@ fun EntryScreen(
         Spacer(Modifier.height(10.dp))
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
         // Amount
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp)) {
-            Text("Amount", style = MaterialTheme.typography.labelMedium, color = InkMuted)
-            Text(
-                "Rs " + (vm.amountText.ifEmpty { "0" }),
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                color = if (vm.amountText.isEmpty()) InkMuted else InkNavy,
-                modifier = Modifier.semantics { contentDescription = "Amount, ${vm.amountText.ifEmpty { "zero" }} rupees" },
-            )
+        // Tapping the amount opens the phone's own number keypad.
+        val amountFocus = remember { FocusRequester() }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue)
+                .clickable(role = Role.Button, onClickLabel = "Type the amount") { amountFocus.requestFocus() }
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Amount", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Rs ", style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), color = InkNavy)
+                    BasicTextField(
+                        value = vm.amountText,
+                        onValueChange = vm::setAmount,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold, color = InkNavy),
+                        cursorBrush = SolidColor(Teal),
+                        modifier = Modifier.weight(1f).focusRequester(amountFocus).semantics { contentDescription = "Amount in rupees" },
+                        decorationBox = { inner ->
+                            Box { if (vm.amountText.isEmpty()) Text("0", style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), color = InkMuted); inner() }
+                        },
+                    )
+                }
+                Text("Tap to type the amount", style = MaterialTheme.typography.labelMedium, color = Teal)
+            }
+            Icon(Icons.Outlined.Edit, contentDescription = null, tint = Teal)
         }
         Spacer(Modifier.height(10.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -124,7 +152,6 @@ fun EntryScreen(
             vm.hint?.let {
                 if (vm.showHint) Text(it, style = MaterialTheme.typography.bodySmall, color = RedText)
             }
-            Keypad(vm::press)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -154,20 +181,22 @@ fun EntryScreen(
         ) { DatePicker(state = state) }
     }
     if (timePicker) {
-        val c = Calendar.getInstance().apply { timeInMillis = vm.occurredAt }
-        val state = rememberTimePickerState(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { timePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    c.set(Calendar.HOUR_OF_DAY, state.hour); c.set(Calendar.MINUTE, state.minute)
+        // The phone's own time picker, so it looks and works like the one in the rest of Android.
+        val context = LocalContext.current
+        DisposableEffect(Unit) {
+            val c = Calendar.getInstance().apply { timeInMillis = vm.occurredAt }
+            val dialog = android.app.TimePickerDialog(
+                context,
+                { _, hour, minute ->
+                    c.set(Calendar.HOUR_OF_DAY, hour); c.set(Calendar.MINUTE, minute)
                     vm.pickDate(minOf(c.timeInMillis, System.currentTimeMillis()))
-                    timePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { timePicker = false }) { Text("Cancel") } },
-            text = { TimePicker(state = state) },
-        )
+                },
+                c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(context),
+            )
+            dialog.setOnDismissListener { timePicker = false }
+            dialog.show()
+            onDispose { dialog.setOnDismissListener(null); dialog.dismiss() }
+        }
     }
 }
 
@@ -186,27 +215,5 @@ private fun PickerChip(icon: androidx.compose.ui.graphics.vector.ImageVector?, t
         if (icon != null) Icon(icon, null, tint = InkMuted, modifier = Modifier.size(18.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
         if (trailingArrow) Icon(Icons.Filled.ArrowDropDown, null, tint = InkMuted)
-    }
-}
-
-@Composable
-private fun Keypad(onKey: (String) -> Unit) {
-    val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(".", "0", "<"))
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { key ->
-                    Box(
-                        Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(PanelBlue)
-                            .clickable(role = Role.Button, onClickLabel = if (key == "<") "Delete last digit" else null) { onKey(key) }
-                            .semantics { contentDescription = when (key) { "<" -> "Delete"; "." -> "Decimal point"; else -> key } },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (key == "<") Icon(Icons.AutoMirrored.Outlined.Backspace, null, tint = InkNavy)
-                        else Text(key, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                    }
-                }
-            }
-        }
     }
 }
