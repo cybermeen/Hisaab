@@ -75,7 +75,7 @@ class DatabaseTest {
     }
 
     @Test
-    fun creditsAreDeductedAndTransfersExcluded() = runBlocking {
+    fun incomeIsNotDeductedAndTransfersExcluded() = runBlocking {
         fun txn(id: String, minor: Long, dir: Direction, transfer: Boolean = false) = TransactionEntity(
             txnId = id, amountMinor = minor, direction = dir, occurredAt = month.start + 1000,
             merchant = "M", category = "Food", sourceId = "cash", channel = Channel.MANUAL,
@@ -85,6 +85,6 @@ class DatabaseTest {
         dao.insert(txn("spend", 100_000, Direction.DEBIT))
         dao.insert(txn("refund", 30_000, Direction.CREDIT))
         dao.insert(txn("topup", 500_000, Direction.DEBIT, transfer = true))
-        assertEquals(70_000L, dao.observeSpent(month.start, month.end).first())
+        assertEquals(100_000L, dao.observeSpent(month.start, month.end).first())
     }
 }

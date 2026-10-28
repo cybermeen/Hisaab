@@ -24,7 +24,8 @@ data class SourceCount(val sourceId: String, val count: Int, val lastAt: Long?)
 // A transaction counts towards spending only when it is confirmed and is not a transfer (FR6, FR20).
 // Credits (refunds) are deducted from the total.
 private const val COUNTED = "status = 'CONFIRMED' AND isTransfer = 0"
-private const val SIGNED_AMOUNT = "CASE WHEN direction = 'DEBIT' THEN amountMinor ELSE -amountMinor END"
+/** Spending counts money out only; money received is income and never lowers what was spent. */
+private const val SIGNED_AMOUNT = "CASE WHEN direction = 'DEBIT' THEN amountMinor ELSE 0 END"
 private const val NEEDS_REVIEW = "status IN ('UNCLEAR', 'POSSIBLE_DUPLICATE')"
 private const val VISIBLE = "status NOT IN ('DELETED', 'REJECTED', 'MERGED')"
 

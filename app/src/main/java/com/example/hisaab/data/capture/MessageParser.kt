@@ -38,11 +38,14 @@ object MessageParser {
         """\b(win|offer|discount|promo|apply now|click|subscribe|limited time|lucky|congratulations|%\s*off)\b|https?://|www\.""",
         RegexOption.IGNORE_CASE,
     )
-    private val debitWords = Regex("""\b(debited|debit|spent|paid|payment|purchase|purchased|withdrawn|withdrawal|sent|transferred to|charged|deducted)\b""", RegexOption.IGNORE_CASE)
-    private val creditWords = Regex("""\b(credited|credit|received|refund|refunded|deposited|reversal|reversed)\b""", RegexOption.IGNORE_CASE)
+    private val debitWords = Regex("""\b(debited|debit|spent|paid|payment|purchase|purchased|withdrawn|withdrawal|sent|transferred to|charged|deducted|used for|mobile load|mobile top[- ]?up|load of)\b""", RegexOption.IGNORE_CASE)
+    private val creditWords = Regex("""\b(credited|credit|received|refund|refunded|deposited|reversal|reversed|topped up|added to your|top[- ]?up to your)\b""", RegexOption.IGNORE_CASE)
 
     /** The transaction amount: the first "PKR 12,000.00" / "Rs. 10.0" / "Rs.10" in the message. */
-    private val currencyAmount = Regex("""(?:PKR|Rs)\.?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
+    private val currencyAmount = Regex("""(?:PKR|Rs)[.:]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
+
+    /** Dubai Islamic labels some amounts "Amt: 1.00" with no currency. */
+    private val labelledAmount = Regex("""\bAmt:?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
 
     /** Bank or wallet names that trail a counterparty ("ALI RAZA SADA PAY" -> "ALI RAZA"). */
     private val bankTail = Regex(
@@ -69,8 +72,16 @@ object MessageParser {
             "nayapay" -> parseNayapay(body)
             else -> null
         }
-        if (specific != null) return specific
+        // The per-source parsers know the merchant and direction; cash withdrawals and own-account moves are
+        // recognised from the wording whatever the layout.
+        if (specific != null) return specific.copy(
+            isCashWithdrawal = cashWithdrawal.containsMatchIn(body),
+            isTransferLike = transferLike.containsMatchIn(body),
+        )
 
+        if (sourceId != null) parseFlexible(body)?.let {
+            return it.copy(isCashWithdrawal = cashWithdrawal.containsMatchIn(body), isTransferLike = transferLike.containsMatchIn(body))
+        }
         return parseGeneric(body)
     }
 
@@ -82,12 +93,14 @@ object MessageParser {
         Regex("""Debit Card purchase at (.+?) from\b""", RegexOption.IGNORE_CASE).find(body)?.let {
             return txn(amount, Direction.DEBIT, clean(it.groupValues[1]))
         }
-        Regex("""received from (.+?) A/C\b""", RegexOption.IGNORE_CASE).find(body)?.let {
+        Regex("""received from ((?:(?! in your).)+?) A/C\b""", RegexOption.IGNORE_CASE).find(body)?.let {
             // "...NAME <bankcode> A/C" — drop the bank code that sits just before "A/C".
             return txn(amount, Direction.CREDIT, clean(dropLastToken(clean(it.groupValues[1]))))
         }
-        if (creditWords.containsMatchIn(body)) return txn(amount, Direction.CREDIT, null)
-        if (debitWords.containsMatchIn(body)) return txn(amount, Direction.DEBIT, null)
+        Regex("""received from (.+?) in your\b""", RegexOption.IGNORE_CASE).find(body)?.let {
+            return txn(amount, Direction.CREDIT, stripBankTail(dropAccountTail(clean(it.groupValues[1]))))
+        }
+        // Anything else (sent transfers, ATM, bill payments) is read by the flexible parser, which also finds a name.
         return null
     }
 
@@ -104,6 +117,17 @@ object MessageParser {
     /** Dubai Islamic (DIBPL), sender 2828. Raast transfers to or from a named person (and their bank). */
     private fun parseDubaiIslamic(body: String): ParsedMessage? {
         val amount = firstAmount(body) ?: return null
+        // Labelled layout: "IBFT Received ... Frm Title: NAME Amt: ..." and "Raast Payment Trf ... To Title: NAME Purpose: ...".
+        if (Regex("""\bAmt:""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+            val received = Regex("""\breceived\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+            val field = if (received) "Frm Title" else "(?:To|Beneficiary) Title"
+            val name = Regex("""$field:\s*(.+?)\s+(?:Amt|Date|To A/C|Frm A/C|Purpose|RefNo|For Details)\b""", RegexOption.IGNORE_CASE).find(body)?.groupValues?.get(1)
+            return txn(amount, if (received) Direction.CREDIT else Direction.DEBIT, name?.let { stripBankTail(clean(it)) })
+        }
+        // "PKR: 2,000.00 received in your DIBPL A/C ... From A/C: ***1357 - NAME On 26-MAR-2026 ... via RAAST".
+        Regex("""received in your\b.*?From A/C:?\s*\S+\s*-\s*(.+?)\s+On\s+\d""", RegexOption.IGNORE_CASE).find(body)?.let {
+            return txn(amount, Direction.CREDIT, stripBankTail(clean(it.groupValues[1])))
+        }
         Regex("""sent to\s+(.+?) from your\b""", RegexOption.IGNORE_CASE).find(body)?.let {
             return txn(amount, Direction.DEBIT, stripBankTail(clean(it.groupValues[1])))
         }
@@ -151,7 +175,8 @@ object MessageParser {
         confidence = 0.95f,
     )
 
-    private fun firstAmount(body: String): Long? = currencyAmount.find(body)?.let { toMinor(it.groupValues[1]) }
+    private fun firstAmount(body: String): Long? =
+        (currencyAmount.find(body) ?: labelledAmount.find(body))?.let { toMinor(it.groupValues[1]) }
 
     private fun toMinor(raw: String): Long? {
         val value = raw.replace(",", "").toBigDecimalOrNull() ?: return null
@@ -192,12 +217,48 @@ object MessageParser {
         RegexOption.IGNORE_CASE,
     )
     private val cashWithdrawal = Regex("""\b(atm|cash withdrawal|cash withdrawn|cash advance)\b""", RegexOption.IGNORE_CASE)
-    private val transferLike = Regex("""top[- ]?up|topped up|loaded (to|into)|own account|credit card (bill|payment)|card payment received""", RegexOption.IGNORE_CASE)
+    private val transferLike = Regex("""(?<!mobile )top[- ]?up|topped up|loaded (to|into)|credit card (bill|payment)|card payment received""", RegexOption.IGNORE_CASE)
     private val merchantPattern = Regex(
         """\b(?:at|to|from|@)\s+([A-Za-z0-9][A-Za-z0-9 &'*._#\-]{1,40}?)(?=\s+(?:on|for|via|using|with|dated|ref|txn|trx|id|bal|balance|avl|available|successful|successfully|has|have|was|is|completed|approved|declined|from|at|in|into)\b|[.,;:\n]|$)""",
         RegexOption.IGNORE_CASE,
     )
+    /** A masked mobile number ("0300XXXXXXX") names no one; the payment is airtime. */
+    private val phoneLike = Regex("""[0-9X*+ -]{7,}""", RegexOption.IGNORE_CASE)
     private val notMerchant = Regex("""^(your|you|account|a/c|ac|acct|card|wallet|bank|ending|xxxx|\d+)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Reads a message in a layout no per-source parser knows, using what every bank and wallet message shares:
+     * a currency amount, a debit or credit word, and a counterparty after "to", "from" or a labelled title.
+     * Used before the generic fallback so new layouts from a known source still give a clean name.
+     */
+    private fun parseFlexible(body: String): ParsedMessage? {
+        val amount = firstAmount(body) ?: return null
+        val hasDebit = debitWords.containsMatchIn(body)
+        val hasCredit = creditWords.containsMatchIn(body)
+        val fromTitle = Regex("""\b(?:Frm|From) Title:""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        val toTitle = Regex("""\b(?:To|Beneficiary) Title:""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        val direction = when {
+            fromTitle && !toTitle -> Direction.CREDIT
+            toTitle && !fromTitle -> Direction.DEBIT
+            hasDebit && !hasCredit -> Direction.DEBIT
+            hasCredit && !hasDebit -> Direction.CREDIT
+            hasDebit && hasCredit ->
+                if (debitWords.find(body)!!.range.first < creditWords.find(body)!!.range.first) Direction.DEBIT else Direction.CREDIT
+            else -> return null
+        }
+        val stop = """(?=\s+(?:from|via|on|using|with|in|at|to|A/C|account|ref|tx|trx|dated|for|successful|successfully|was|is|has|have|completed)\b|\s*\(|[.,;](?=\s|$)|$)"""
+        val titleField = if (direction == Direction.CREDIT) "(?:Frm|From)" else "(?:To|Beneficiary)"
+        val name = Regex("""$titleField Title:\s*(.+?)\s+(?:Amt|Date|To A/C|Frm A/C|Purpose|RefNo|For Details)\b""", RegexOption.IGNORE_CASE).find(body)?.groupValues?.get(1)
+            ?: if (direction == Direction.DEBIT) {
+                Regex("""\b(?:sent|transferred|paid|payment|transfer|load|top[- ]?up)\s+(?:of \s*)?(?:(?:PKR|Rs)[.:]?\s*[0-9][0-9,.]*\s+)?to\s+(.+?)$stop""", RegexOption.IGNORE_CASE)
+                    .find(body)?.groupValues?.get(1)
+                    ?: Regex("""(?:\b(?:at)|@)\s+(?:POS\s+)?(.+?)$stop""", RegexOption.IGNORE_CASE).findAll(body)
+                        .map { it.groupValues[1] }.firstOrNull { !it.first().isDigit() && !cashWithdrawal.containsMatchIn(it) }
+            } else Regex("""\b(?:received|credited|refunded|refund|reversed|deposited)\b.*?\bfrom\s+(.+?)$stop""", RegexOption.IGNORE_CASE).find(body)?.groupValues?.get(1)
+        val merchant = name?.let { stripBankTail(dropAccountTail(clean(it))) }
+            ?.takeIf { it.length >= 2 && !notMerchant.containsMatchIn(it) && !phoneLike.matches(it) }
+        return txn(amount, direction, merchant).copy(confidence = 0.85f)
+    }
 
     private fun parseGeneric(body: String): ParsedMessage {
         val hasDebit = debitWords.containsMatchIn(body)
@@ -211,7 +272,7 @@ object MessageParser {
                 if (debitWords.find(body)!!.range.first < creditWords.find(body)!!.range.first) Direction.DEBIT else Direction.CREDIT
             else -> null
         }
-        val merchant = findMerchant(body)
+        val merchant = findMerchant(body)?.let { stripBankTail(it) }?.takeIf { it.isNotBlank() }
         val amounts = findAmounts(body)
         if (amounts.isEmpty()) return ParsedMessage(MessageKind.UNREADABLE, amountMinor = looseAmount(body), direction = direction, merchant = merchant)
         val ambiguous = amounts.distinct().size > 1

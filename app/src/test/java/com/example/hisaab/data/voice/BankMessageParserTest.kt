@@ -80,6 +80,28 @@ class BankMessageParserTest {
         assertEquals("ALI RAZA", r.merchant)
     }
 
+    @Test fun dibLabelledIbftReceived() {
+        val r = p("dib", "DIBPL IBFT Received\nFrm A/C: *** Acc\nFrm Title: 1-Link Customer\nAmt: 1.00\nDate: 28-10-26 20:38\nTo A/C: ***1357\nFor Details Call 021-111786342")
+        assertEquals(MessageKind.TRANSACTION, r.kind)
+        assertEquals(100L, r.amountMinor)
+        assertEquals(Direction.CREDIT, r.direction)
+        assertEquals("1-Link Customer", r.merchant)
+    }
+
+    @Test fun dibLabelledRaastPaymentSent() {
+        val r = p("dib", "DIBPL Raast Payment Trf \nFrm A/C: ***1357\nAmt: 500.00\nDate: 15-04-26 15:13\nTo A/C: ***1357 \nTo Title:  ZAINAB MALIK\nPurpose:  Fund transfer\nRefNo:  DUIB0000000000000000\nFor Details Call 021-111786342")
+        assertEquals(50_000L, r.amountMinor)
+        assertEquals(Direction.DEBIT, r.direction)
+        assertEquals("ZAINAB MALIK", r.merchant)
+    }
+
+    @Test fun dibRaastReceivedWithColonAfterCurrency() {
+        val r = p("dib", "Dear Customer, PKR: 2,000.00\nreceived in your DIBPL\nA/C: ***1357\nfor  Fund transfer\nFrom A/C: ***1357 \n- BILAL AHMED RAZA\nOn 26-MAR-2026 22:58 via RAAST\nwith RefNo:  TMIC0000000000000000\nFor Details Call 021-111786342")
+        assertEquals(200_000L, r.amountMinor)
+        assertEquals(Direction.CREDIT, r.direction)
+        assertEquals("BILAL AHMED RAZA", r.merchant)
+    }
+
     // ---- Easypaisa (notification) ----
     @Test fun easypaisaSent() {
         val r = p("easypaisa", "easypaisa Dear Sara Malik , An amount of Rs. 10.0 has been successfully sent to ZAINAB MALIK via Raast Payment from your Easypaisa account *******1357 on 2026-10-28 at 16:41:09.364870627. Trx ID: 000000")
@@ -113,5 +135,59 @@ class BankMessageParserTest {
     // ---- safety ----
     @Test fun bankOtpIsNeverATransaction() {
         assertEquals(MessageKind.OTP, p("faysal", "Your OTP for Faysal Digital is 482913. Do not share it with anyone.").kind)
+    }
+
+    // ---- layouts inferred from the samples (invented text, not real messages) ----
+    @Test fun faysalSentTransferNamesTheRecipientWithoutTheirBankCode() {
+        val r = p("faysal", "PKR 2,500.00 sent to ALI RAZA MBL A/C *5678 via IBFT from FBL A/C *1234 on 08/SEP/2026 at 05:22 PM")
+        assertEquals(250_000L, r.amountMinor)
+        assertEquals(Direction.DEBIT, r.direction)
+        assertEquals("ALI RAZA", r.merchant)
+    }
+
+    @Test fun faysalAtmWithdrawalIsFlaggedAsCash() {
+        val r = p("faysal", "PKR 5,000.00 withdrawn at ATM Clifton from FBL A/C *1234 on 08/SEP/2026 at 05:22 PM")
+        assertEquals(500_000L, r.amountMinor)
+        assertEquals(Direction.DEBIT, r.direction)
+        assertEquals(true, r.isCashWithdrawal)
+    }
+
+    @Test fun dibLabelledSentUsesTheToTitle() {
+        val r = p("dib", "DIBPL Raast Payment Sent${NL}Amt: 250.00${NL}Date: 15-04-26 15:13${NL}To Title:  ZAINAB MALIK${NL}Purpose:  Fund transfer")
+        assertEquals(25_000L, r.amountMinor)
+        assertEquals(Direction.DEBIT, r.direction)
+        assertEquals("ZAINAB MALIK", r.merchant)
+    }
+
+    @Test fun easypaisaPaymentToAMerchant() {
+        val r = p("easypaisa", "easypaisa Dear Sara Malik , You have paid Rs. 1,200 to K-Electric via Easypaisa on 2026-10-28 at 16:41:09.")
+        assertEquals(120_000L, r.amountMinor)
+        assertEquals(Direction.DEBIT, r.direction)
+        assertEquals("K-Electric", r.merchant)
+    }
+
+    @Test fun nayapayPaymentToAMerchant() {
+        val r = p("nayapay", "Rs. 450 paid to Imtiaz Super Market. Thanks for paying with us.")
+        assertEquals(45_000L, r.amountMinor)
+        assertEquals(Direction.DEBIT, r.direction)
+        assertEquals("Imtiaz Super Market", r.merchant)
+    }
+
+    @Test fun anUnknownLayoutFromAKnownSourceStillGivesAmountAndDirection() {
+        val r = p("meezan", "Rs 750.00 credited to your account on 12-Oct-2026")
+        assertEquals(75_000L, r.amountMinor)
+        assertEquals(Direction.CREDIT, r.direction)
+    }
+
+    // Bank messages never say "own account"; they only name who the money went to, so a named recipient is never auto-marked as a transfer.
+    @Test fun aTransferToANamedPersonIsNotMarkedAsBetweenOwnAccounts() {
+        val faysal = p("faysal", "PKR 2,500.00 sent to ALI RAZA MBL A/C *5678 via IBFT from FBL A/C *1234 on 08/SEP/2026 at 05:22 PM")
+        val dib = p("dib", "DIBPL Raast Payment Sent\nAmt: 250.00\nTo Title:  ZAINAB MALIK\nPurpose:  Fund transfer")
+        assertEquals(false, faysal.isTransferLike)
+        assertEquals(false, dib.isTransferLike)
+    }
+
+    private companion object {
+        const val NL = "\n"
     }
 }

@@ -124,7 +124,7 @@ class TransactionsViewModel(private val app: HisaabApplication) : ViewModel() {
         )
     }
 
-    private fun signed(t: TransactionEntity) = if (t.direction == Direction.DEBIT) t.amountMinor else -t.amountMinor
+    private fun signed(t: TransactionEntity) = if (t.direction == Direction.DEBIT) t.amountMinor else 0L
 
     private fun matches(f: Filters, t: TransactionEntity, sources: Map<String, SourceEntity>): Boolean {
         val statusOk = when (f.status) {
