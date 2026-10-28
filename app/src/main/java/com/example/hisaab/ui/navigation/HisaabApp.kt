@@ -291,15 +291,7 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
     }
     composable(Routes.CAPTURE_HEALTH) { CaptureHealthScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.RULES) { RulesScreen(onBack = { nav.popBackStack() }) }
-    composable(Routes.VOICE) {
-        VoiceScreen(
-            onDone = { nav.popBackStack() },
-            onBack = { nav.popBackStack() },
-            onOpenForm = { amount, merchant ->
-                nav.navigate(Routes.entry(prefill = UnreadableInfo("cash", "Cash", amount, merchant, null))) { popUpTo(Routes.VOICE) { inclusive = true } }
-            },
-        )
-    }
+    composable(Routes.VOICE) { VoiceScreen(onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() }) }
     composable(Routes.BUDGET, arguments = listOf(navArgument("month") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
         BudgetScreen(monthKey = entry.arguments?.getString("month"), onBack = { nav.popBackStack() })
     }

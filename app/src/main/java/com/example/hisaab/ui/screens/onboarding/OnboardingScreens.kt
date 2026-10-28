@@ -248,7 +248,12 @@ private fun Bullet(icon: ImageVector, text: String) {
 // ---------------------------------------------------------------- S2 Sources
 
 @Composable
-fun SourcesScreen(onBack: () -> Unit, onContinue: (hasBank: Boolean, hasWallet: Boolean) -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
+fun SourcesScreen(
+    onBack: () -> Unit,
+    onContinue: (hasBank: Boolean, hasWallet: Boolean) -> Unit,
+    onCashOnly: () -> Unit = {},
+    vm: OnboardingViewModel = onboardingViewModel(),
+) {
     val selected by vm.selected.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val shown = SourceCatalog.all.filter { it.name.contains(query.trim(), ignoreCase = true) }
@@ -260,6 +265,8 @@ fun SourcesScreen(onBack: () -> Unit, onContinue: (hasBank: Boolean, hasWallet: 
         subtitle = "Select your banks and wallets. Only these are read.",
         buttons = {
             PrimaryButton("Continue", enabled = ready, onClick = { vm.saveSources { onContinue(vm.hasBank, vm.hasWallet) } })
+            // Skipping capture entirely still leaves a working app for cash (Flow C).
+            if (!ready) SecondaryButton("Use cash only for now", onClick = { vm.useCashOnly(onCashOnly) })
         },
     ) {
         HisaabTextField(query, vm::setQuery, "Search banks or wallets", leading = Icons.Outlined.Search, filled = false)
