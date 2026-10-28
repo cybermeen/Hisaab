@@ -24,7 +24,11 @@ data class VoiceDraft(
 )
 
 /**
+<<<<<<< HEAD
  * Turns what the speech service heard, or what was typed, into separate expenses, fully offline.
+=======
+ * Turns what the speech service heard, or what was typed, into separate expenses. This step runs on the phone and sends nothing anywhere.
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
  *
  * The format taught is: amount, then the place, then the category, with commas between the parts when typing
  * ("500, Imtiaz, Shopping") or the word "category" when speaking ("500 Imtiaz category shopping").

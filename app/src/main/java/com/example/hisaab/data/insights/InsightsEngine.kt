@@ -17,8 +17,8 @@ data class Insight(
     val id: String,
     val headline: String,
     val detail: String,
-    /** Answers "Why am I seeing this?" in plain words (explainability). */
-    val why: String,
+    /** True for something to act on (over or close to budget, a spike); shown with a yellow warning icon instead of the blue info icon. */
+    val warning: Boolean = false,
     val compare: InsightCompare? = null,
     /** For a recurring payment: how many months in a row it has been seen. */
     val monthsSeen: Int? = null,
@@ -27,8 +27,12 @@ data class Insight(
 /**
  * Plain rules over the user's own numbers; nothing leaves the phone and nothing is guessed by a model.
  * Each rule only speaks when it has enough data, so a new user sees few or no insights rather than weak ones.
+ * Every insight says in its own words why it appears, so none needs a separate explanation.
  */
 object InsightsEngine {
+    /** A single payment is pointed out when it is at least this share of the month's spending. */
+    const val STANDOUT_PERCENT = 15
+
     fun build(
         current: MonthFigures,
         previous: MonthFigures?,
@@ -40,23 +44,37 @@ object InsightsEngine {
     ): List<Insight> {
         val out = mutableListOf<Insight>()
 
-        // 1. Pace against the budget.
-        if (budgetMinor != null && budgetMinor > 0 && dayOfMonth >= 5 && current.spentMinor > 0) {
-            val projected = current.spentMinor * daysInMonth / dayOfMonth
+        // 1. Where spending stands against the budget.
+        if (budgetMinor != null && budgetMinor > 0 && current.spentMinor > 0) {
+            val spent = current.spentMinor
+            val projected = if (dayOfMonth >= 5) spent * daysInMonth / dayOfMonth else spent
             val percent = (projected * 100 / budgetMinor).toInt()
-            out += if (projected > budgetMinor) {
-                Insight(
+            if (spent > budgetMinor) {
+                out += Insight(
                     "pace",
-                    "You are on track to pass your budget",
-                    "At this pace you would spend about ${Money.format(projected)} by month end, $percent% of ${Money.format(budgetMinor)}.",
-                    "We divided what you have spent so far by the days passed, then multiplied by the days in the month, and compared it with your budget.",
+                    "Budget exceeded",
+                    "${Money.format(spent)} spent against a ${Money.format(budgetMinor)} budget, ${Money.format(spent - budgetMinor)} over.",
+                    warning = true,
                 )
-            } else {
-                Insight(
+            } else if (dayOfMonth >= 5 && projected > budgetMinor) {
+                out += Insight(
                     "pace",
-                    "You are within your budget",
-                    "At this pace you would spend about ${Money.format(projected)} by month end, $percent% of ${Money.format(budgetMinor)}.",
-                    "We divided what you have spent so far by the days passed, then multiplied by the days in the month, and compared it with your budget.",
+                    "Budget may be exceeded",
+                    "On pace for ${Money.format(projected)} this month, $percent% of the ${Money.format(budgetMinor)} budget.",
+                    warning = true,
+                )
+            } else if (spent * 100 >= budgetMinor * 80) {
+                out += Insight(
+                    "pace",
+                    "Close to budget limit",
+                    "${Money.format(spent)} of ${Money.format(budgetMinor)} spent, ${Money.format(budgetMinor - spent)} left.",
+                    warning = true,
+                )
+            } else if (dayOfMonth >= 5) {
+                out += Insight(
+                    "pace",
+                    "Within budget",
+                    "On pace for ${Money.format(projected)} this month, $percent% of the ${Money.format(budgetMinor)} budget.",
                 )
             }
         }
@@ -69,8 +87,7 @@ object InsightsEngine {
                 out += Insight(
                     "top_category",
                     "${top.key} is your biggest category",
-                    "$share% of this month's spending, ${Money.format(top.value)}.",
-                    "This is the category with the highest total among counted transactions this month, shown when it is at least 30% of the total.",
+                    "${Money.format(top.value)}, $share% of this month's spending.",
                 )
             }
         }
@@ -90,7 +107,6 @@ object InsightsEngine {
                     "rise",
                     "$name is up $percent% on last month",
                     "${Money.format(now)} this month, ${Money.format(before)} last month.",
-                    "We compared each category with the same category last month and show the largest increase of 20% or more (last month at least Rs 100).",
                     compare = InsightCompare("This month", now, "Last month", before),
                 )
             }
@@ -101,8 +117,8 @@ object InsightsEngine {
             out += Insight(
                 "spike_${spike.category}",
                 "${spike.category} spiked last week",
-                "${Money.format(spike.lastWeekMinor)} in seven days against a usual ${Money.format(spike.usualWeekMinor)}.",
-                "We compared the last seven days in this category with its average week over the four weeks before, and speak up at 1.5 times usual or more, at least Rs 500 higher.",
+                "${Money.format(spike.lastWeekMinor)} in the last 7 days. A usual week is ${Money.format(spike.usualWeekMinor)}.",
+                warning = true,
                 compare = InsightCompare("Last 7 days", spike.lastWeekMinor, "Usual week", spike.usualWeekMinor),
             )
         }
@@ -112,19 +128,18 @@ object InsightsEngine {
             out += Insight(
                 "recurring_${r.merchant}",
                 "New recurring payment detected",
-                "${Money.format(r.amountMinor)} to ${r.merchant}, seen ${r.months} months in a row.",
-                "The same merchant charged within 10% of the same amount in ${r.months} consecutive months, the latest in the month you are viewing.",
+                "${Money.format(r.amountMinor)} to ${r.merchant}, ${r.months} months in a row.",
                 monthsSeen = r.months,
             )
         }
 
         // 4. The single biggest expense.
-        if (current.largestMinor > 0 && current.spentMinor > 0 && current.largestMinor * 100 / current.spentMinor >= 15) {
+        if (current.largestMinor > 0 && current.spentMinor > 0 && current.largestMinor * 100 / current.spentMinor >= STANDOUT_PERCENT) {
+            val share = current.largestMinor * 100 / current.spentMinor
             out += Insight(
                 "largest",
-                "One payment stands out",
-                "${Money.format(current.largestMinor)}${current.largestMerchant?.let { " at $it" } ?: ""} is ${current.largestMinor * 100 / current.spentMinor}% of this month.",
-                "This is the largest single counted payment this month, shown when it is at least 15% of the total.",
+                "Biggest payment: $share% of this month",
+                "${Money.format(current.largestMinor)}${current.largestMerchant?.let { " at $it" } ?: ""} is the largest single payment this month.",
             )
         }
         return out

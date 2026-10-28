@@ -102,4 +102,23 @@ class MerchantCategorizerTest {
         org.junit.Assert.assertTrue("Imtiaz Super Market" in list.getValue("Shopping"))
         org.junit.Assert.assertTrue("Other" !in list.keys)
     }
+<<<<<<< HEAD
+=======
+
+    @Test
+    fun popularKarachiPlacesAndEverydayWordsAreCategorised() {
+        assertEquals("Entertainment", category("Sindbad"))
+        assertEquals("Entertainment", category("SINDBAD WONDERLAND KHI"))
+        assertEquals("Entertainment", category("Aladin Park"))
+        assertEquals("Shopping", category("Agha's Supermarket"))
+        assertEquals("Healthcare", category("Saifee Hospital"))
+        assertEquals("Healthcare", category("Servaid Pharmacy"))
+        assertEquals("Bills", category("Electricity Bill"))
+        assertEquals("Transport", category("Petrol"))
+        assertEquals("Transport", category("rickshaw"))
+        assertEquals("Shopping", category("vegetables"))
+        assertEquals("Food", category("shawarma"))
+        assertEquals("Other", category("haircut"))
+    }
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
 }

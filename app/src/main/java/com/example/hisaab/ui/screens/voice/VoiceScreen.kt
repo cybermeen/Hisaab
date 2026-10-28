@@ -93,14 +93,25 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
     val listener = remember {
         SpeechListener(
             context,
+<<<<<<< HEAD
             onPartial = { vm.partial = it },
             onResult = { vm.addText(it) },
             onProblem = { text, offline -> vm.message = text; vm.offlineUnavailable = offline },
             onStopped = { vm.listening = false; vm.partial = "" },
+=======
+            onHeard = { vm.partial = it },
+            onFinished = { text ->
+                vm.listening = false
+                vm.partial = ""
+                if (text.isBlank()) { if (vm.message == null) vm.message = SpeechListener.NOTHING_HEARD } else vm.addText(text)
+            },
+            onProblem = { vm.message = it },
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
         )
     }
     DisposableEffect(Unit) { onDispose { listener.stop() } }
 
+<<<<<<< HEAD
     fun begin(offlineOnly: Boolean = true) {
         if (!SpeechListener.available(context)) {
             vm.message = "This phone has no speech service installed. Type your expenses below instead."
@@ -110,6 +121,17 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
         vm.offlineUnavailable = false
         vm.listening = true
         listener.start(offlineOnly)
+=======
+    fun begin() {
+        if (!SpeechListener.available(context)) {
+            vm.message = "No speech service on this phone. Type instead."
+            return
+        }
+        vm.message = null
+        vm.partial = ""
+        vm.listening = true
+        listener.start()
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
     }
 
     val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -131,6 +153,7 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
     val readIt = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     LaunchedEffect(vm.typed.length, showTyping) { if (showTyping) readIt.bringIntoView() }
 
+<<<<<<< HEAD
     ScreenColumn(Modifier.imePadding(), topBar = { HisaabTopBar("Speak your expenses", onBack) }) {
         Text("Say the amount, the place, then the category.", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
@@ -143,6 +166,25 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
             "“500 Imtiaz category shopping, next, 300 Careem category transport”",
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
+=======
+    ScreenColumn(Modifier.imePadding(), topBar = { HisaabTopBar("Add by voice", onBack) }) {
+        Text("Say what you spent", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(8.dp))
+        Step(1, "Tap the microphone and speak. It listens until you tap Done.")
+        Spacer(Modifier.height(8.dp))
+        Step(2, "Say the amount and what it was for. Say “next” between expenses.")
+        Spacer(Modifier.height(10.dp))
+        Text("For example:", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Text(
+            "“2500 electricity bill, next, 500 petrol, next, 800 Imtiaz”",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "The shop is optional. You can add a day or time: “yesterday”, “at 8 pm”.",
+            style = MaterialTheme.typography.bodySmall,
+            color = InkMuted,
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
             modifier = Modifier.padding(top = 2.dp),
         )
         TextButton(onClick = { showTips = !showTips }, contentPadding = PaddingValues(0.dp)) {
@@ -157,7 +199,11 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
         MicButton(vm.listening, ::onMicTap)
         Spacer(Modifier.height(8.dp))
         Text(
+<<<<<<< HEAD
             if (vm.listening) "Listening… tap again when you are done" else "Tap to speak",
+=======
+            if (vm.listening) "Listening… tap Done when you have finished" else "Tap the microphone to start",
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
             style = MaterialTheme.typography.bodyMedium,
             color = InkMuted,
             modifier = Modifier.fillMaxWidth(),
@@ -167,10 +213,18 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
             Spacer(Modifier.height(8.dp))
             Text("“${vm.partial}”", style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
+<<<<<<< HEAD
+=======
+        if (vm.listening) {
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton("Done", { listener.finish() }, Modifier.fillMaxWidth())
+        }
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
         vm.message?.let {
             Spacer(Modifier.height(12.dp))
             InfoBox(it, tint = RedText, background = Color(0xFFFCE4E8))
         }
+<<<<<<< HEAD
         if (vm.offlineUnavailable) {
             Spacer(Modifier.height(8.dp))
             SecondaryButton("Open voice settings", {
@@ -186,6 +240,8 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
+=======
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
         if (permissionBlocked) {
             Spacer(Modifier.height(8.dp))
             SecondaryButton("Open Settings to allow the microphone", {
@@ -198,7 +254,11 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
             Text(if (showTyping) "Hide typing" else "Type instead", color = Teal)
         }
         if (showTyping) {
+<<<<<<< HEAD
             Text("One expense per line: amount, place, category, with commas between. For example 500, Imtiaz, Shopping. Press Enter for the next one.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+=======
+            Text("One expense per line: amount, then what it was for. Example: 2500, Electricity Bill. Press Enter for the next line.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
             Spacer(Modifier.height(8.dp))
             HisaabTextField(
                 value = vm.typed,
@@ -218,7 +278,11 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
                 "${vm.rows.size} ${if (vm.rows.size == 1) "expense" else "expenses"} heard",
                 style = MaterialTheme.typography.titleMedium,
             )
+<<<<<<< HEAD
             Text("Check each one. Change anything that is wrong before saving.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+=======
+            Text("Check each one before saving.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
             Spacer(Modifier.height(8.dp))
             vm.rows.forEach { row ->
                 DraftCard(row, onRemove = { vm.remove(row) })
@@ -226,8 +290,12 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
             }
             if (vm.missingCategory > 0) {
                 InfoBox(
+<<<<<<< HEAD
                     "${vm.missingCategory} ${if (vm.missingCategory == 1) "expense has" else "expenses have"} no category yet. " +
                         "Pick one above, or save anyway and choose later in Review.",
+=======
+                    "${vm.missingCategory} without a category. Pick one, or choose later in Review.",
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
                 )
                 Spacer(Modifier.height(10.dp))
             }
@@ -248,12 +316,22 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
 @Composable
 private fun Tips() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+<<<<<<< HEAD
         Step(1, "Speak clearly and pause briefly between expenses. The category is one of Food, Transport, Bills, Shopping, Healthcare, Subscriptions, Entertainment or Other.")
         Step(2, "Say “yesterday”, “3 days ago” or a weekday such as “Monday” to date an expense. Otherwise it is saved as today.")
         Step(3, "Amounts can be digits or words: “1,200” or “twelve hundred”.")
         Step(4, "You can fix anything in the list before it is saved.")
         Text(
             "Hisaab never records or keeps your voice. Your phone's own speech service turns it into text, and Hisaab asks it to work offline. Hisaab itself has no internet access.",
+=======
+        Step(1, "Amounts can be digits or words: “1,200” or “twelve hundred”.")
+        Step(2, "Known shops (Imtiaz, Careem) and words like “petrol” or “electricity bill” fill in the category.")
+        Step(3, "To set the category, say “category” and its name: “500 Zaitoon category food”.")
+        Step(4, "For an earlier day, say “yesterday”, “3 days ago” or “Monday”.")
+        Step(5, "You can edit anything in the list before saving.")
+        Text(
+            "Speech is turned into text by your phone's speech service, which usually sends audio to Google. Hisaab keeps only the text. Everything else stays on your phone.",
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )

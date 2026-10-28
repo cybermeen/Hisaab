@@ -48,6 +48,9 @@ private const val FIRST_YEAR = 2020
 
 fun monthLabel(range: MonthRange): String = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(range.start))
 
+/** "Oct 2026", for places where the full month name would not fit. */
+fun monthLabelShort(range: MonthRange): String = SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(Date(range.start))
+
 /** A month name with a down arrow. Tapping it opens [MonthPickerDialog]. Used by Home, Transactions and Insights. */
 @Composable
 fun MonthPickerButton(selected: MonthRange, onPick: (MonthRange) -> Unit, modifier: Modifier = Modifier, onDark: Boolean = false) {

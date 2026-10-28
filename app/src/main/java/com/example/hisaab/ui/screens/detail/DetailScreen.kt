@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.screens.detail
 
+import androidx.compose.material.icons.outlined.ChevronRight
 import com.example.hisaab.ui.components.HeroCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,7 @@ import com.example.hisaab.ui.theme.InkMuted
 import com.example.hisaab.ui.theme.PanelBlue
 import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.util.Money
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** S10 and S16: one transaction in full, with every field the user may correct. */
@@ -117,7 +119,7 @@ fun DetailScreen(
                         TxnStatus.MERGED -> StatusPill("Merged", PillKind.Neutral)
                         else -> StatusPill("Counted", PillKind.Good)
                     }
-                    if (txn.isTransfer) StatusPill("Transfer", PillKind.Neutral)
+                    if (txn.isTransfer) StatusPill("Own accounts", PillKind.Neutral)
                 }
                 if (txn.status == TxnStatus.UNCLEAR || txn.status == TxnStatus.POSSIBLE_DUPLICATE) {
                     Text("Not counted in your total yet.", style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White)
@@ -151,20 +153,22 @@ fun DetailScreen(
             }
             HorizontalDivider(color = PanelBlue)
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("This is a transfer", style = MaterialTheme.typography.bodyMedium)
-                val tooltip = rememberTooltipState()
+                Text("Between my own accounts", style = MaterialTheme.typography.bodyMedium)
+                val tooltip = rememberTooltipState(isPersistent = true)
+                // Stays until tapped away, and closes by itself after 5 seconds.
+                LaunchedEffect(tooltip.isVisible) { if (tooltip.isVisible) { delay(5_000); tooltip.dismiss() } }
                 val scope = rememberCoroutineScope()
                 TooltipBox(
                     positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                    tooltip = { PlainTooltip { Text("Moving your own money. Not counted as spending.") } },
+                    tooltip = { PlainTooltip { Text("Money moved between your own accounts. Not counted as spending. A bank transfer to someone else is counted.") } },
                     state = tooltip,
                     modifier = Modifier.weight(1f),
                 ) {
                     IconButton(onClick = { scope.launch { tooltip.show() } }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Outlined.Info, contentDescription = "What is a transfer?", tint = InkMuted, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.Info, contentDescription = "What does between my own accounts mean?", tint = InkMuted, modifier = Modifier.size(20.dp))
                     }
                 }
-                HisaabSwitch(txn.isTransfer, vm::setTransfer, "Mark as transfer")
+                HisaabSwitch(txn.isTransfer, vm::setTransfer, "Mark as between my own accounts")
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -187,6 +191,7 @@ fun DetailScreen(
                         Text("Merged with another record", style = MaterialTheme.typography.bodyMedium)
                         Text("${formatMoney(other.amountMinor)} from ${other.merchant}. Tap to view.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
+                    Icon(Icons.Outlined.ChevronRight, null, tint = InkMuted)
                 }
             }
         }
@@ -222,7 +227,7 @@ fun DetailScreen(
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Always categorise ${ask.merchantLabel} as ${ask.category}?", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal))
                 Text(
-                    "Future payments from this merchant will use ${ask.category}. Existing transactions stay as they are.",
+                    "Future payments from this merchant become ${ask.category}. Past ones do not change.",
                     style = MaterialTheme.typography.bodySmall, color = InkMuted,
                 )
                 PrimaryButton("Yes, always", { vm.answerRule(true) })
@@ -246,7 +251,7 @@ private fun historyLine(e: AuditLogEntity): String {
     return when (e.field) {
         "amount" -> "$time: amount ${money(e.oldValue)} to ${money(e.newValue)}"
         "date" -> "$time: date changed"
-        "transfer" -> "$time: ${if (e.newValue == "true") "marked as transfer" else "counted as spending"}"
+        "transfer" -> "$time: ${if (e.newValue == "true") "marked as between own accounts" else "counted as spending"}"
         "status" -> "$time: ${statusWords(e.oldValue)} to ${statusWords(e.newValue)}"
         "merged" -> "$time: merged into ${e.newValue}"
         else -> "$time: ${e.field} ${e.oldValue ?: "empty"} to ${e.newValue ?: "empty"}"

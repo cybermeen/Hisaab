@@ -1,5 +1,8 @@
 package com.example.hisaab.ui.components
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import com.example.hisaab.ui.theme.InkMuted
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,10 +52,10 @@ fun TransactionRow(data: TransactionRowData, modifier: Modifier = Modifier, onCl
         modifier = modifier
             .then(tap)
             .heightIn(min = 64.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             modifier = Modifier
@@ -66,7 +69,7 @@ fun TransactionRow(data: TransactionRowData, modifier: Modifier = Modifier, onCl
             Text(
                 data.merchant,
                 style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -81,7 +84,7 @@ fun TransactionRow(data: TransactionRowData, modifier: Modifier = Modifier, onCl
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 amountText,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
@@ -92,5 +95,6 @@ fun TransactionRow(data: TransactionRowData, modifier: Modifier = Modifier, onCl
                 maxLines = 1,
             )
         }
+        if (onClick != null) Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
     }
 }

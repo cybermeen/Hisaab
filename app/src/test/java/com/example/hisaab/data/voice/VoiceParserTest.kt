@@ -182,4 +182,27 @@ class VoiceParserTest {
         assertEquals(0, VoiceParser.parse("").size)
         assertEquals(0, VoiceParser.parse("bought some groceries").size)
     }
+<<<<<<< HEAD
+=======
+
+    @Test
+    fun theMerchantCanBeLeftOut() {
+        val drafts = VoiceParser.parse("2500, Electricity Bill, next 500, Petrol, next 300, Rickshaw, next 800, Imtiaz")
+        assertEquals(listOf(2500L, 500L, 300L, 800L), drafts.map { it.amountMinor / 100 })
+        assertEquals(listOf("", "", "", "Imtiaz Super Market"), drafts.map { it.merchant })
+        assertEquals(listOf("Electricity bill", "Petrol", "Rickshaw", ""), drafts.map { it.note })
+        // Spoken, with no commas at all.
+        val spoken = VoiceParser.parse("two thousand five hundred electricity bill next 500 petrol next 300 rickshaw")
+        assertEquals(listOf(2500L, 500L, 300L), spoken.map { it.amountMinor / 100 })
+        assertEquals(listOf("", "", ""), spoken.map { it.merchant })
+        assertEquals(listOf("Electricity bill", "Petrol", "Rickshaw"), spoken.map { it.note })
+    }
+
+    @Test
+    fun noDayOrTimeMeansNowAndTheCardStillWorks() {
+        val d = one("500 petrol")
+        assertEquals(0, d.daysAgo)
+        assertNull(d.minutesOfDay)
+    }
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
 }

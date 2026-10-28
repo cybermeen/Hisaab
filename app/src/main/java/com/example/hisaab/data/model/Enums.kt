@@ -20,11 +20,11 @@ enum class TxnStatus {
 
 /** Why a record is waiting in the Review inbox. Shown on the card in words (IR7). */
 enum class ReviewReason(val label: String, val hint: String) {
-    CATEGORY_UNCLEAR("Category unclear", "Choose a category for this merchant."),
-    AMOUNT_UNCLEAR("Amount unclear", "Check the amount before adding it."),
-    MERCHANT_MISSING("Merchant missing", "Check the merchant and select a category."),
-    CASH_WITHDRAWAL("Cash withdrawal", "Confirm whether this is an expense or cash transfer."),
-    POSSIBLE_DUPLICATE("Possible duplicate", "The same amount appeared from two sources."),
+    CATEGORY_UNCLEAR("Category unclear", "Choose a category."),
+    AMOUNT_UNCLEAR("Amount unclear", "Check the amount."),
+    MERCHANT_MISSING("No merchant", "The message did not name one. Choose a category."),
+    CASH_WITHDRAWAL("Cash withdrawal", "Moved your own money? Mark it as between own accounts."),
+    POSSIBLE_DUPLICATE("Possible duplicate", "Same amount from two sources."),
 }
 
 enum class SourceType { BANK, WALLET, CASH }

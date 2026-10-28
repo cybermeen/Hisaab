@@ -67,7 +67,15 @@ class RulesViewModel(private val app: HisaabApplication) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val dao = app.database.categoryRuleDao()
             dao.upsert(rule.copy(merchantKey = key, category = category))
-            app.undo.show("Rule updated. Existing transactions keep their category.", com.example.hisaab.data.repo.UndoToken(restore = { dao.upsert(rule) }))
+            app.undo.show("Rule updated.", com.example.hisaab.data.repo.UndoToken(restore = { dao.upsert(rule) }))
+        }
+    }
+
+    /** Gives a built-in place a different category of the user's own. Their rule is checked before the built-in list. */
+    fun override(place: String, category: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val token = app.repository.saveRule(place, category)
+            app.undo.show("$place is now $category.", token)
         }
     }
 
@@ -83,7 +91,7 @@ class RulesViewModel(private val app: HisaabApplication) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val dao = app.database.categoryRuleDao()
             dao.delete(rule.id)
-            app.undo.show("Rule for ${rule.merchantKey} removed. Existing transactions keep their category.", com.example.hisaab.data.repo.UndoToken(restore = { dao.upsert(rule) }))
+            app.undo.show("Rule for ${rule.merchantKey} removed.", com.example.hisaab.data.repo.UndoToken(restore = { dao.upsert(rule) }))
         }
     }
 }
@@ -110,7 +118,7 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
         Text("Your rules", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            "When you change a category, Hisaab can remember it for future transactions from the same merchant. Existing transactions are never changed by a rule.",
+            "A rule sets the category for future payments to a merchant. Past transactions do not change.",
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )
@@ -148,7 +156,11 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
         Text("Built-in places", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
+<<<<<<< HEAD
             "Hisaab already knows these common places in Pakistan, so they are categorised automatically. Tap one to give it a different category. Your own rules above always come first.",
+=======
+            "Common places in Pakistan, categorised automatically. Tap one to change its category. Your rules come first.",
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )

@@ -91,22 +91,20 @@ class EntryViewModel(
             else -> null
         }
 
-    fun press(key: String) {
+    /** Takes what was typed on the phone's keypad: digits and one point, at most two decimals. */
+    fun setAmount(typed: String) {
         showHint = false
-        amountText = when (key) {
-            "<" -> amountText.dropLast(1)
-            "." -> if ('.' in amountText) amountText else (amountText.ifEmpty { "0" } + ".")
-            else -> {
-                val next = amountText + key
-                val decimals = next.substringAfter('.', "")
-                when {
-                    decimals.length > 2 -> amountText
-                    next.length > 10 -> amountText
-                    amountText == "0" && key != "." -> key
-                    else -> next
-                }
+        var seenPoint = false
+        val cleaned = buildString {
+            for (c in typed) when {
+                c.isDigit() -> append(c)
+                (c == '.' || c == ',') && !seenPoint -> { seenPoint = true; append('.') }
             }
         }
+        val whole = cleaned.substringBefore('.').trimStart('0').ifEmpty { if ('.' in cleaned || cleaned.isNotEmpty()) "0" else "" }
+        val decimals = cleaned.substringAfter('.', "").take(2)
+        val result = if ('.' in cleaned) "$whole.$decimals" else whole
+        if (result.length <= 10) amountText = result
     }
 
     fun pickCategory(c: String) { category = c; showHint = false }

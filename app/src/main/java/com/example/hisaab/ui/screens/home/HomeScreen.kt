@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -63,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hisaab.ui.appViewModel
+import com.example.hisaab.ui.components.ActionBanner
+import com.example.hisaab.ui.components.SectionLink
 import com.example.hisaab.ui.components.AppIcons
 import com.example.hisaab.ui.components.CaptureStatusChip
 import com.example.hisaab.ui.components.PrimaryButton
@@ -75,6 +78,8 @@ import com.example.hisaab.ui.components.formatMoney
 import com.example.hisaab.ui.theme.Amber
 import com.example.hisaab.ui.theme.AmberTint
 import com.example.hisaab.ui.theme.Berry
+import com.example.hisaab.ui.theme.OverBudgetRed
+import com.example.hisaab.ui.theme.OverBudgetRedOnDark
 import com.example.hisaab.ui.theme.InkNavy
 import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.ui.theme.TealMint
@@ -163,6 +168,7 @@ fun HomeScreen(
                 if (state.breakdown.isNotEmpty()) {
                     Spacer(Modifier.height(20.dp))
                     Text("Where your money went", style = MaterialTheme.typography.titleMedium)
+                    Text("Tap a category to set its budget", style = MaterialTheme.typography.bodySmall, color = com.example.hisaab.ui.theme.InkMuted)
                     Spacer(Modifier.height(8.dp))
                     CategoryBars(
                         state.breakdown,
@@ -250,7 +256,7 @@ private fun UnreadablePrompt(info: UnreadableInfo, onAdd: () -> Unit, onDismiss:
             Icon(Icons.Outlined.WarningAmber, null, tint = Amber)
             val found = listOfNotNull(info.amountMinor?.let { formatMoney(it) }, info.merchant).joinToString(" at ")
             Text(
-                (if (info.isTest) "A test message from ${info.sourceName} could not be read." else "A message from ${info.sourceName} could not be read.") + if (found.isNotEmpty()) " We found $found. Add it manually?" else " Add it manually?", style = MaterialTheme.typography.bodyMedium, color = Amber)
+                (if (info.isTest) "Could not read a test message from ${info.sourceName}." else "Could not read a message from ${info.sourceName}.") + if (found.isNotEmpty()) " Found $found." else "", style = MaterialTheme.typography.bodyMedium, color = Amber)
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dismiss", color = Amber) }
@@ -272,12 +278,17 @@ private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit, onClick: ()
             .clickable(role = Role.Button, onClickLabel = "Open insights", onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
-        Text(
-            "TOTAL SPENT",
-            style = MaterialTheme.typography.labelMedium,
-            color = Color.White.copy(alpha = 0.85f),
-            letterSpacing = 0.4.sp,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "TOTAL SPENT",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.85f),
+                letterSpacing = 0.4.sp,
+                modifier = Modifier.weight(1f),
+            )
+            // Tells you the card opens Insights.
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Color.White)
+        }
         Text(
             text = heroAmount(spent),
             color = Color.White,
@@ -293,6 +304,7 @@ private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit, onClick: ()
             Text("of ${formatMoney(budget)} budget", style = MaterialTheme.typography.bodyMedium, color = Color.White)
             Spacer(Modifier.height(12.dp))
             val fraction = if (budget > 0) (state.spentMinor.toFloat() / budget).coerceIn(0f, 1f) else 0f
+            val over = state.spentMinor > budget
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -305,19 +317,33 @@ private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit, onClick: ()
                         .fillMaxWidth(fraction)
                         .height(8.dp)
                         .clip(CircleShape)
-                        .background(TealMint),
+                        .background(if (over) OverBudgetRedOnDark else TealMint)
+                        // Diagonal stripes on top of the colour, so being over budget never depends on telling two colours apart.
+                        .drawWithContent {
+                            drawContent()
+                            if (over) {
+                                var x = -size.height
+                                while (x < size.width) {
+                                    drawLine(Color.Black.copy(alpha = 0.35f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 3f)
+                                    x += 12f
+                                }
+                            }
+                        },
                 )
             }
             Spacer(Modifier.height(8.dp))
             val percent = if (budget > 0) (state.spentMinor * 100 / budget).toInt() else 0
-            val paceText = if (state.spentMinor > budget) {
-                "Over budget by ${formatMoney(state.spentMinor - budget)}"
+            if (over) {
+                // A warning icon, bold words and a striped bar: three signals that do not rely on colour.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = OverBudgetRedOnDark, modifier = Modifier.size(20.dp))
+                    Text("Over budget by ${formatMoney(state.spentMinor - budget)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                }
             } else {
-                "Day ${state.dayOfMonth} of ${state.daysInMonth} · $percent% spent"
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(paceText, style = MaterialTheme.typography.bodySmall, color = Color.White)
-                Text("Budget pace", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Day ${state.dayOfMonth} of ${state.daysInMonth} · $percent% spent", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                    Text("Budget pace", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                }
             }
         }
     }
@@ -340,21 +366,7 @@ private fun heroAmount(formatted: String): AnnotatedString {
 private fun ReviewBanner(state: HomeUiState, onClick: () -> Unit) {
     val count = state.excluded.count
     val text = "${if (count == 1) "1 needs review" else "$count need review"} · ${formatMoney(state.excluded.amountMinor)} not counted"
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(AmberTint)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = Amber)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = Amber, modifier = Modifier.weight(1f))
-        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Amber)
-    }
+    ActionBanner(text, onClick)
 }
 
 /** The three biggest categories as small cards. The full breakdown lives on Insights. */
@@ -366,9 +378,7 @@ private fun CategorySection(state: HomeUiState, onSeeAll: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Top categories", style = MaterialTheme.typography.titleMedium)
-        TextButton(onClick = onSeeAll, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("See breakdown", style = MaterialTheme.typography.labelLarge, color = Teal)
-        }
+        SectionLink("See breakdown", onSeeAll)
     }
     if (state.categories.isEmpty()) {
         Text(
@@ -387,7 +397,7 @@ private fun CategorySection(state: HomeUiState, onSeeAll: () -> Unit) {
     ) {
         state.categories.forEach { row ->
             val style = categoryStyle(row.name)
-            val accent = if (row.nearLimit || row.overMinor != null) Berry else style.color
+            val accent = if (row.nearLimit || row.overMinor != null) OverBudgetRed else style.color
             val amount = formatMoney(row.amountMinor)
             val percent = (row.share * 100).toInt()
             val overText = row.overMinor?.let { formatMoney(it) }
@@ -407,7 +417,7 @@ private fun CategorySection(state: HomeUiState, onSeeAll: () -> Unit) {
                     Text(
                         overText?.let { "$percent% of spending · over budget by $it" } ?: if (row.nearLimit) "$percent% of spending · close to limit" else "$percent% of spending",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (row.nearLimit || row.overMinor != null) Berry else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (row.nearLimit || row.overMinor != null) OverBudgetRed else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
@@ -424,9 +434,7 @@ private fun RecentSection(state: HomeUiState, onViewAllClick: () -> Unit, onTran
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Recent transactions", style = MaterialTheme.typography.titleMedium)
-        TextButton(onClick = onViewAllClick, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("View all", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-        }
+        SectionLink("View all", onViewAllClick)
     }
     Column(
         modifier = Modifier
@@ -473,7 +481,7 @@ private fun EmptyHome(onAddClick: () -> Unit, onCaptureStatusClick: () -> Unit) 
         Text("Nothing captured yet.", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Transactions appear here automatically when your bank or wallet sends an alert.",
+            "Bank and wallet alerts appear here automatically.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

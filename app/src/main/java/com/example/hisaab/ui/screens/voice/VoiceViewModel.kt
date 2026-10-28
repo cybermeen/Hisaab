@@ -34,8 +34,11 @@ class VoiceViewModel(private val app: HisaabApplication) : ViewModel() {
     var partial by mutableStateOf("")
     var listening by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
+<<<<<<< HEAD
     /** True when the phone could not listen offline: the screen then offers the voice settings or online speech once. */
     var offlineUnavailable by mutableStateOf(false)
+=======
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
     var typed by mutableStateOf("")
     var saved by mutableStateOf(false)
         private set
@@ -48,7 +51,11 @@ class VoiceViewModel(private val app: HisaabApplication) : ViewModel() {
         val drafts = VoiceParser.parse(text)
         partial = ""
         if (drafts.isEmpty()) {
+<<<<<<< HEAD
             message = "I couldn't find an amount in that. Start with the amount, then the place and the category, for example \"500, Imtiaz, Shopping\"."
+=======
+            message = "No amount found. Start with the amount, for example \"500 petrol\"."
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
             return
         }
         message = null

@@ -125,8 +125,8 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
         StatusCard(
             good = active,
             title = if (paused) "Capture paused" else if (status.overall == CaptureStatus.DISCONNECTED) "Capture needs attention" else "Capturing locally",
-            body = if (paused) "No new alerts are processed. Existing records remain on your phone."
-            else "Only selected sources are processed. Records stay on your phone.",
+            body = if (paused) "New alerts are ignored. Existing records stay on this phone."
+            else "Only your selected sources are read. Records stay on this phone.",
         )
 
         Spacer(Modifier.height(16.dp))
@@ -140,7 +140,7 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
             digital.forEach { SourceReadRow(it, counts[it.id] ?: 0) }
         }
         Spacer(Modifier.height(8.dp))
-        Text("Other unselected sources are not read. Cash stays manual.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Text("Other sources are not read. Cash is added by hand.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
 
         Spacer(Modifier.height(16.dp))
         Text("What we never read", style = MaterialTheme.typography.titleMedium)
@@ -152,10 +152,10 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text("OTP codes are never stored. Other alerts are discarded.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Text("OTP codes are never stored.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Android may expose other notifications to Hisaab; it discards them without processing.",
+            "Other notifications are discarded unread.",
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )
@@ -163,17 +163,21 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PanelBlue).padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                if (hasInternet) "Hisaab can use the internet." else "Hisaab has no internet permission.",
+                if (hasInternet) "Hisaab can use the internet." else "Your records never leave your phone.",
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                if (hasInternet) "Anything that leaves your phone is listed here before it is sent."
-                else "Local-only storage on your phone. No backend.",
+                if (hasInternet) "Anything that leaves your phone is listed here."
+                else "No backend and no internet permission. Transactions are stored only on this phone.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
+<<<<<<< HEAD
                 "Voice entry uses the microphone only while you tap it. Your phone's speech service turns your voice into text; Hisaab never records or keeps audio, only the expenses you save.",
+=======
+                "Exception: voice entry. Your phone's speech service (usually Google's) sends what you say over the internet to turn it into text. Hisaab keeps only the text. You can type instead.",
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
@@ -273,7 +277,7 @@ private fun DeleteAllSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
                 Text("Delete all data?", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
             }
             Text(
-                "This irreversibly deletes all LOCAL transactions and settings on this phone. There is no backend copy. This cannot be undone.",
+                "Deletes all transactions and settings on this phone. No copy exists elsewhere. This cannot be undone.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

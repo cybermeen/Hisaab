@@ -10,6 +10,7 @@ import com.example.hisaab.ui.theme.BarDark
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.hisaab.HisaabApplication
+import com.example.hisaab.MainActivity
 import com.example.hisaab.ui.components.AppIcons
 import com.example.hisaab.ui.components.UndoToast
 import com.example.hisaab.ui.screens.budget.BudgetScreen
@@ -120,7 +122,7 @@ object Routes {
 }
 
 @Composable
-fun HisaabApp() {
+fun HisaabApp(openTarget: String? = null, onOpenHandled: () -> Unit = {}) {
     val app = LocalContext.current.applicationContext as HisaabApplication
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -128,6 +130,17 @@ fun HisaabApp() {
     val showBottomBar = TopLevelDestination.entries.any { top -> currentDestination?.hierarchy?.any { it.route == top.route } == true }
     val toast by app.undo.toast.collectAsStateWithLifecycle()
     val startDestination = remember { if (app.settings.onboardingComplete.value) TopLevelDestination.Home.route else Routes.WELCOME }
+
+    // A tap on the home-screen widget opens the expense form or voice entry once setup is done.
+    LaunchedEffect(openTarget, backStackEntry != null) {
+        // The screens are not set up until the first back stack entry exists.
+        if (openTarget != null && backStackEntry != null) {
+            if (app.settings.onboardingComplete.value) {
+                navController.navigate(if (openTarget == MainActivity.OPEN_VOICE) Routes.VOICE else Routes.entry())
+            }
+            onOpenHandled()
+        }
+    }
 
     // Permissions can change in Android's settings while Hisaab is in the background; check again on return.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { app.captureMonitor.refresh() }

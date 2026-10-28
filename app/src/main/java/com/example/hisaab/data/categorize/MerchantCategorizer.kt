@@ -26,7 +26,7 @@ interface MerchantCategorizer {
 }
 
 /**
- * Works fully offline. In order of trust:
+ * Runs on the phone and needs no network. In order of trust:
  *  1. the user's own rules ("Always categorise KEENU as Food")
  *  2. a built-in list of well-known Pakistani merchants
  *  3. generic keywords such as "pharmacy" or "petrol"

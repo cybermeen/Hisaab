@@ -58,7 +58,7 @@ class UiFlowTest {
     @After
     fun tearDown() { scenario?.close() }
 
-    private fun key(vararg digits: String) = digits.forEach { rule.onNodeWithContentDescription(it).performScrollTo().performClick() }
+    private fun typeAmount(text: String) = rule.onNodeWithContentDescription("Amount in rupees").performTextInput(text)
 
     private fun openEntry() {
         rule.onNodeWithContentDescription("Add a cash expense").performClick()
@@ -74,13 +74,13 @@ class UiFlowTest {
         rule.onNodeWithText("Save").performClick()
         rule.onNodeWithText("Add cash expense").assertIsDisplayed()
 
-        key("4", "5", "0")
-        rule.onNodeWithText("Rs 450").assertIsDisplayed()
+        typeAmount("450")
+        rule.onNodeWithText("450").assertIsDisplayed()
         // More expands the extra categories, and the note box can be reached and typed into.
         rule.onNodeWithText("More").performScrollTo().performClick()
         rule.onNodeWithText("Healthcare").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Healthcare").performClick()
-        rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("clinic visit")
+        rule.onNode(hasSetTextAction() and !hasContentDescription("Amount in rupees")).performScrollTo().performTextInput("clinic visit")
         rule.onNode(hasText("clinic visit")).assertIsDisplayed()
         rule.onNodeWithText("Save").performClick()
         rule.waitForIdle()
@@ -96,13 +96,21 @@ class UiFlowTest {
         val before = existing.size
         rule.onNodeWithContentDescription("Add a cash expense").performClick()
         rule.onNodeWithText("Speak").performClick()
+<<<<<<< HEAD
         rule.onNodeWithText("Say the amount, the place, then the category.").assertIsDisplayed()
+=======
+        rule.onNodeWithText("Say what you spent").assertIsDisplayed()
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
         rule.onNodeWithText("Type instead").performClick()
         // One expense per line: Enter is the separator, no need to say "next".
         rule.onNodeWithContentDescription("Type your expenses").performTextInput("500, Imtiaz, Shopping\n300, Careem, Transport\n450, Zxq Traders")
         rule.onNodeWithText("Read it").performScrollTo().performClick()
         rule.onNodeWithText("3 expenses heard").performScrollTo().assertIsDisplayed()
+<<<<<<< HEAD
         rule.onNodeWithText("1 expense has no category yet.", substring = true).performScrollTo().assertIsDisplayed()
+=======
+        rule.onNodeWithText("1 without a category.", substring = true).performScrollTo().assertIsDisplayed()
+>>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
         rule.onNodeWithText("Save 3 expenses").performScrollTo().performClick()
         rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().count() } == before + 3 }
         val added = runBlocking { app.database.transactionDao().getAll() }.filter { it.txnId !in existing }

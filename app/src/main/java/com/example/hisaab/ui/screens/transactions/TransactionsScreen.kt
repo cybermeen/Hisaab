@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hisaab.data.model.Categories
 import com.example.hisaab.ui.appViewModel
+import com.example.hisaab.ui.components.ActionBanner
+import com.example.hisaab.ui.components.FilterPill
+import com.example.hisaab.ui.components.MonthPickerDialog
+import com.example.hisaab.ui.components.monthLabelShort
 import com.example.hisaab.ui.components.Card
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.components.HisaabTopBar
@@ -78,8 +82,21 @@ fun TransactionsScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        var monthOpen by remember { mutableStateOf(false) }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterPill(monthLabelShort(f.month), { monthOpen = true }, Modifier.weight(1.1f))
+            FilterDropdown(
+                label = f.sourceId?.let { id -> state.sources.firstOrNull { it.id == id }?.displayName } ?: "Source",
+                options = listOf("All sources") + state.sources.map { it.displayName },
+                modifier = Modifier.weight(1f),
+            ) { vm.setSource(if (it == 0) null else state.sources[it - 1].id) }
+            FilterDropdown(f.category ?: "Category", listOf("All categories") + Categories.all, Modifier.weight(1f)) {
+                vm.setCategory(if (it == 0) null else Categories.all[it - 1])
+            }
+        }
+        if (monthOpen) MonthPickerDialog(f.month, onDismiss = { monthOpen = false }, onPick = { monthOpen = false; vm.setMonth(it) })
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(StatusFilter.entries.toList()) { s ->
@@ -93,34 +110,20 @@ fun TransactionsScreen(
                 )
             }
         }
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MonthPickerButton(f.month, vm::setMonth, Modifier.weight(1.4f))
-            FilterDropdown(
-                label = f.sourceId?.let { id -> state.sources.firstOrNull { it.id == id }?.displayName } ?: "All sources",
-                options = listOf("All sources") + state.sources.map { it.displayName },
-                modifier = Modifier.weight(1f),
-            ) { vm.setSource(if (it == 0) null else state.sources[it - 1].id) }
-            FilterDropdown(f.category ?: "Category", listOf("All categories") + Categories.all, Modifier.weight(1f)) {
-                vm.setCategory(if (it == 0) null else Categories.all[it - 1])
-            }
-        }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
 
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
                 item {
-                    Card {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("COUNTED THIS MONTH", style = MaterialTheme.typography.labelSmall, color = InkMuted)
-                            Text(formatMoney(state.countedMinor), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
-                            if (state.needsReviewCount > 0) {
-                                TextButton(onClick = onReviewClick, modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text("${state.needsReviewCount} waiting for review, not counted yet", color = Teal)
-                                }
-                            }
-                        }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Counted this month", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.weight(1f))
+                        Text(formatMoney(state.countedMinor), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                     }
-                    Spacer(Modifier.height(12.dp))
+                    if (state.needsReviewCount > 0) {
+                        Spacer(Modifier.height(4.dp))
+                        ActionBanner("${state.needsReviewCount} to review, not counted yet", onReviewClick)
+                    }
+                    Spacer(Modifier.height(4.dp))
                 }
                 when {
                     state.monthIsEmpty && !state.loading -> item {
@@ -148,10 +151,7 @@ fun TransactionsScreen(
 private fun FilterDropdown(label: String, options: List<String>, modifier: Modifier, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column(modifier) {
-        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-            Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
-            Icon(Icons.Filled.ArrowDropDown, null, tint = InkMuted)
-        }
+        FilterPill(label, { open = true }, Modifier.fillMaxWidth())
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEachIndexed { i, o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(i) }) }
         }
