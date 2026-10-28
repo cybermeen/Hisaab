@@ -40,6 +40,8 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -179,20 +181,22 @@ fun EntryScreen(
         ) { DatePicker(state = state) }
     }
     if (timePicker) {
-        val c = Calendar.getInstance().apply { timeInMillis = vm.occurredAt }
-        val state = rememberTimePickerState(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { timePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    c.set(Calendar.HOUR_OF_DAY, state.hour); c.set(Calendar.MINUTE, state.minute)
+        // The phone's own time picker, so it looks and works like the one in the rest of Android.
+        val context = LocalContext.current
+        DisposableEffect(Unit) {
+            val c = Calendar.getInstance().apply { timeInMillis = vm.occurredAt }
+            val dialog = android.app.TimePickerDialog(
+                context,
+                { _, hour, minute ->
+                    c.set(Calendar.HOUR_OF_DAY, hour); c.set(Calendar.MINUTE, minute)
                     vm.pickDate(minOf(c.timeInMillis, System.currentTimeMillis()))
-                    timePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { timePicker = false }) { Text("Cancel") } },
-            text = { TimePicker(state = state) },
-        )
+                },
+                c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(context),
+            )
+            dialog.setOnDismissListener { timePicker = false }
+            dialog.show()
+            onDispose { dialog.setOnDismissListener(null); dialog.dismiss() }
+        }
     }
 }
 

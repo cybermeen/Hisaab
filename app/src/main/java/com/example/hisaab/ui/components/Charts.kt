@@ -111,7 +111,7 @@ fun CategoryBars(bars: List<CategoryBar>, modifier: Modifier = Modifier, onClick
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp)
                     .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Set ${bar.name} budget") { onClick(bar) } else Modifier)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = "${bar.name}, $amount" + budgetText + (overText?.let { ", over budget by $it" } ?: if (bar.nearLimit) ", close to the budget limit" else "")
+                        contentDescription = "${bar.name}, $amount" + budgetText + (if (bar.overMinor == 0L) ", limit reached" else overText?.let { ", over budget by $it" } ?: if (bar.nearLimit) ", close to the budget limit" else "")
                     },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -124,7 +124,7 @@ fun CategoryBars(bars: List<CategoryBar>, modifier: Modifier = Modifier, onClick
                     }
                     GradientBar(fraction, style.color, berryFrom, Modifier.padding(top = 5.dp))
                     if (budget != null || bar.nearLimit || bar.overMinor != null) {
-                        val status = overText?.let { "Over budget by $it" } ?: if (bar.nearLimit) "close to limit" else null
+                        val status = if (bar.overMinor == 0L) "Limit reached" else overText?.let { "Over budget by $it" } ?: if (bar.nearLimit) "close to limit" else null
                         Text(
                             listOfNotNull(budget?.let { "of ${formatMoney(it)} budget" }, status).joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,

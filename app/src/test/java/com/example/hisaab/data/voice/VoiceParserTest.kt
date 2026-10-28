@@ -182,8 +182,6 @@ class VoiceParserTest {
         assertEquals(0, VoiceParser.parse("").size)
         assertEquals(0, VoiceParser.parse("bought some groceries").size)
     }
-<<<<<<< HEAD
-=======
 
     @Test
     fun theMerchantCanBeLeftOut() {
@@ -204,5 +202,4 @@ class VoiceParserTest {
         assertEquals(0, d.daysAgo)
         assertNull(d.minutesOfDay)
     }
->>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
 }

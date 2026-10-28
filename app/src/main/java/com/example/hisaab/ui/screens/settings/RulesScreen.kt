@@ -79,14 +79,6 @@ class RulesViewModel(private val app: HisaabApplication) : ViewModel() {
         }
     }
 
-    /** Gives a built-in place a different category of the user's own. Their rule is checked before the built-in list. */
-    fun override(place: String, category: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val token = app.repository.saveRule(place, category)
-            app.undo.show("$place will now be $category. Existing transactions keep their category.", token)
-        }
-    }
-
     fun delete(rule: CategoryRuleEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             val dao = app.database.categoryRuleDao()
@@ -156,11 +148,7 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
         Text("Built-in places", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-<<<<<<< HEAD
-            "Hisaab already knows these common places in Pakistan, so they are categorised automatically. Tap one to give it a different category. Your own rules above always come first.",
-=======
             "Common places in Pakistan, categorised automatically. Tap one to change its category. Your rules come first.",
->>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )

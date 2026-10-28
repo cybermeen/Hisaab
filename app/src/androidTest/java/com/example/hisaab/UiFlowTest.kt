@@ -96,21 +96,13 @@ class UiFlowTest {
         val before = existing.size
         rule.onNodeWithContentDescription("Add a cash expense").performClick()
         rule.onNodeWithText("Speak").performClick()
-<<<<<<< HEAD
-        rule.onNodeWithText("Say the amount, the place, then the category.").assertIsDisplayed()
-=======
         rule.onNodeWithText("Say what you spent").assertIsDisplayed()
->>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
         rule.onNodeWithText("Type instead").performClick()
         // One expense per line: Enter is the separator, no need to say "next".
         rule.onNodeWithContentDescription("Type your expenses").performTextInput("500, Imtiaz, Shopping\n300, Careem, Transport\n450, Zxq Traders")
         rule.onNodeWithText("Read it").performScrollTo().performClick()
         rule.onNodeWithText("3 expenses heard").performScrollTo().assertIsDisplayed()
-<<<<<<< HEAD
-        rule.onNodeWithText("1 expense has no category yet.", substring = true).performScrollTo().assertIsDisplayed()
-=======
         rule.onNodeWithText("1 without a category.", substring = true).performScrollTo().assertIsDisplayed()
->>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
         rule.onNodeWithText("Save 3 expenses").performScrollTo().performClick()
         rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().count() } == before + 3 }
         val added = runBlocking { app.database.transactionDao().getAll() }.filter { it.txnId !in existing }
