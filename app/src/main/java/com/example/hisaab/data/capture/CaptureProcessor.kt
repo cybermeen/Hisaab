@@ -28,17 +28,33 @@ class CaptureProcessor(
     private val isCapturePaused: () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    /** [fingerprintSeed] identifies the message so replaying it (catch-up, re-posted notification) adds nothing (NFR4). */
-    suspend fun process(source: SourceEntity, text: String, receivedAt: Long, fingerprintSeed: String): CaptureResult {
+    /**
+     * [fingerprintSeed] identifies the message so replaying it (catch-up, re-posted notification) adds nothing (NFR4).
+     * [replayGuardBefore] is only set by the inbox catch-up: a record of the same source, amount and direction saved
+     * before the catch-up started, within [REPLAY_WINDOW_MS], is the same message already captured live, even on a
+     * phone whose SMS app did not keep the network timestamp the fingerprint relies on.
+     */
+    suspend fun process(
+        source: SourceEntity,
+        text: String,
+        receivedAt: Long,
+        fingerprintSeed: String,
+        replayGuardBefore: Long? = null,
+    ): CaptureResult {
         if (isCapturePaused() || source.paused || !source.enabled) return CaptureResult.SKIPPED
 
         val parsed = MessageParser.parse(text)
         when (parsed.kind) {
-            MessageKind.OTP -> return log(source, CaptureOutcome.IGNORED, "OTP, not stored", CaptureResult.IGNORED)
-            MessageKind.PROMOTIONAL -> return log(source, CaptureOutcome.IGNORED, "promotional", CaptureResult.IGNORED)
+            // An OTP or promotion found again by catch-up was already logged when it arrived live; log it only once.
+            MessageKind.OTP -> return if (loggedBefore(source, CaptureOutcome.IGNORED, receivedAt, replayGuardBefore)) CaptureResult.IGNORED
+            else log(source, CaptureOutcome.IGNORED, "OTP, not stored", CaptureResult.IGNORED, messageAt = receivedAt)
+            MessageKind.PROMOTIONAL -> return if (loggedBefore(source, CaptureOutcome.IGNORED, receivedAt, replayGuardBefore)) CaptureResult.IGNORED
+            else log(source, CaptureOutcome.IGNORED, "promotional", CaptureResult.IGNORED, messageAt = receivedAt)
             MessageKind.UNREADABLE -> {
                 val key = fingerprint(source.id, fingerprintSeed, text)
                 if (isReplayOfUnreadable(key)) return CaptureResult.REPLAY
+                // The in-memory list is lost when Android stops the app, so also look in the capture log.
+                if (loggedBefore(source, CaptureOutcome.UNREADABLE, receivedAt, replayGuardBefore)) return CaptureResult.REPLAY
                 rememberUnreadable(key)
                 return log(source, CaptureOutcome.UNREADABLE, if (fingerprintSeed.startsWith("sim-")) "unreadable · test message" else "unreadable", CaptureResult.UNREADABLE, parsed, receivedAt)
             }
@@ -47,6 +63,10 @@ class CaptureProcessor(
 
         val amount = parsed.amountMinor ?: return CaptureResult.UNREADABLE
         val direction = parsed.direction ?: Direction.DEBIT
+        if (replayGuardBefore != null && db.transactionDao().countSameMessageBefore(
+                source.id, amount, direction.name, receivedAt - REPLAY_WINDOW_MS, receivedAt + REPLAY_WINDOW_MS, replayGuardBefore,
+            ) > 0
+        ) return CaptureResult.REPLAY
         val merchant = parsed.merchant ?: fallbackMerchant(source, direction)
         val category = parsed.merchant?.let { categorizer.categorize(it)?.category }
 
@@ -125,6 +145,12 @@ class CaptureProcessor(
         return result
     }
 
+    /** Catch-up only: the capture log already has this outcome for this source at about this time. */
+    private suspend fun loggedBefore(source: SourceEntity, outcome: CaptureOutcome, receivedAt: Long, replayGuardBefore: Long?): Boolean =
+        replayGuardBefore != null && db.captureEventDao().countEventsNear(
+            source.id, outcome.name, receivedAt - REPLAY_WINDOW_MS, receivedAt + REPLAY_WINDOW_MS, replayGuardBefore,
+        ) > 0
+
     // Unreadable messages leave no transaction to carry a fingerprint, so remember the recent ones in memory
     // to stop catch-up from raising the same "could not be read" prompt again.
     private val seenUnreadable = HashSet<String>()
@@ -145,5 +171,6 @@ class CaptureProcessor(
 
     companion object {
         const val CLASH_WINDOW_MS = 120_000L
+        const val REPLAY_WINDOW_MS = 120_000L
     }
 }

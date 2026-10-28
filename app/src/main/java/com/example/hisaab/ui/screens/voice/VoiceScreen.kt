@@ -86,17 +86,24 @@ import com.example.hisaab.ui.theme.TealTint
 /** Speak or type several cash expenses at once. Each one is checked here before anything is saved. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = appViewModel { _, app -> VoiceViewModel(app) }) {
+fun VoiceScreen(
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+    /** Opens the manual form (S13) with whatever amount and place were understood, when listening fails. */
+    onOpenForm: (amountMinor: Long?, merchant: String?) -> Unit = { _, _ -> },
+    vm: VoiceViewModel = appViewModel { _, app -> VoiceViewModel(app) },
+) {
     val context = LocalContext.current
     var permissionBlocked by remember { mutableStateOf(false) }
 
     val listener = remember {
         SpeechListener(
             context,
-            onPartial = { vm.partial = it },
+            onPartial = { vm.partial = it; vm.lastPartial = it },
             onResult = { vm.addText(it) },
             onProblem = { text, offline -> vm.message = text; vm.offlineUnavailable = offline },
-            onStopped = { vm.listening = false; vm.partial = "" },
+            onStopped = { vm.listening = false; vm.partial = ""; vm.level = 0f },
+            onLevel = { db -> vm.level = ((db + 2f) / 12f).coerceIn(0f, 1f) },
         )
     }
     DisposableEffect(Unit) { onDispose { listener.stop() } }
@@ -163,6 +170,16 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
             modifier = Modifier.fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+        if (vm.listening) {
+            // Audio level: shows the phone is actually hearing the user (S12 listening state).
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 48.dp).height(6.dp).clip(CircleShape).background(TealTint)
+                    .semantics { contentDescription = "Microphone level" },
+            ) {
+                Box(Modifier.fillMaxWidth(vm.level.coerceAtLeast(0.04f)).height(6.dp).clip(CircleShape).background(Teal))
+            }
+        }
         if (vm.partial.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text("“${vm.partial}”", style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -170,6 +187,12 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
         vm.message?.let {
             Spacer(Modifier.height(12.dp))
             InfoBox(it, tint = RedText, background = Color(0xFFFCE4E8))
+            Spacer(Modifier.height(8.dp))
+            // Recognition failed: fall through to the manual form with whatever was understood (Flow B, S12 failure state).
+            SecondaryButton("Open the manual form instead", {
+                val (amount, merchant) = vm.understoodSoFar()
+                onOpenForm(amount, merchant)
+            }, Modifier.fillMaxWidth())
         }
         if (vm.offlineUnavailable) {
             Spacer(Modifier.height(8.dp))
@@ -214,6 +237,15 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
 
         if (vm.rows.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
+            if (vm.heard.isNotBlank()) {
+                // The "heard:" line, so a misheard word is visible next to the draft it produced (S12).
+                Text(
+                    "Heard: “${vm.heard.replace("\n", " · ")}”",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
             Text(
                 "${vm.rows.size} ${if (vm.rows.size == 1) "expense" else "expenses"} heard",
                 style = MaterialTheme.typography.titleMedium,

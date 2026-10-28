@@ -80,7 +80,8 @@ class UiFlowTest {
         rule.onNodeWithText("More").performScrollTo().performClick()
         rule.onNodeWithText("Healthcare").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Healthcare").performClick()
-        rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("clinic visit")
+        // The form has two text boxes now: "Paid to" (merchant) and the note. The note is the second.
+        rule.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput("clinic visit")
         rule.onNode(hasText("clinic visit")).assertIsDisplayed()
         rule.onNodeWithText("Save").performClick()
         rule.waitForIdle()
@@ -220,6 +221,32 @@ class UiFlowTest {
         listOf("Food", "Transport", "Bills", "Shopping", "More").forEach {
             rule.onAllNodesWithText(it).onFirst().assertExists()
         }
+    }
+
+    @Test
+    fun reviewBannerSitsAboveTheTotalAndStatesTheExcludedAmount() {
+        val banner = rule.onNodeWithText("need review", substring = true).fetchSemanticsNode().boundsInRoot
+        val total = rule.onNodeWithText("TOTAL SPENT").fetchSemanticsNode().boundsInRoot
+        assertTrue("review banner must be above the total (iteration log #1)", banner.top < total.top)
+        rule.onNodeWithText("Rs 2,400.00 not counted", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aManualEntryCanBeDeletedAndTheDeleteUndone() {
+        val now = System.currentTimeMillis()
+        runBlocking {
+            app.database.transactionDao().insert(
+                TransactionEntity(
+                    txnId = "txn_del1", amountMinor = 33_300, direction = Direction.DEBIT, occurredAt = now - 60_000, merchant = "Zxq Kiosk",
+                    category = "Food", sourceId = "cash", channel = Channel.MANUAL, status = TxnStatus.CONFIRMED, createdAt = now - 3 * 86_400_000L, updatedAt = now,
+                )
+            )
+        }
+        rule.onNodeWithText("Zxq Kiosk").performScrollTo().performClick()
+        rule.onNodeWithText("Delete").performScrollTo().performClick()
+        rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().get("txn_del1") }?.status == TxnStatus.DELETED }
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().get("txn_del1") }?.status == TxnStatus.CONFIRMED }
     }
 
     @Test

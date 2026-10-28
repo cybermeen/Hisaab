@@ -26,6 +26,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,8 +72,8 @@ fun ReviewScreen(
         if (state.items.isEmpty() && !state.loading) {
             Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Icon(Icons.Outlined.Check, null, tint = GreenText, modifier = Modifier.size(36.dp))
-                Text("All caught up", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-                Text("Nothing is waiting for your decision.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
+                Text("Nothing to review", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+                Text("Everything is counted.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
             }
             return@Column
         }
@@ -82,11 +83,56 @@ fun ReviewScreen(
                     "${state.items.size} items (${formatMoney(state.totalMinor)}) are not counted in your total until you decide. Confirm each one or mark it not yours.",
                 )
             }
-            items(state.items, key = { it.txnId }) { txn ->
-                ReviewCard(txn, state, vm, onEdit, onCompare)
+            // Grouped as the spec asks: things the parser was unsure about, then possible duplicates (S14).
+            val (duplicates, unclear) = state.items.partition { it.status == TxnStatus.POSSIBLE_DUPLICATE }
+            if (unclear.isNotEmpty()) {
+                item(key = "h-unclear") { GroupHeader("Unclear", "${unclear.size} · swipe right to confirm") }
+                items(unclear, key = { it.txnId }) { txn -> SwipeToConfirm(txn, vm) { ReviewCard(txn, state, vm, onEdit, onCompare) } }
+            }
+            if (duplicates.isNotEmpty()) {
+                item(key = "h-dup") { GroupHeader("Possible duplicates", "${duplicates.size} · compare before deciding") }
+                items(duplicates, key = { it.txnId }) { txn -> ReviewCard(txn, state, vm, onEdit, onCompare) }
             }
         }
     }
+}
+
+@Composable
+private fun GroupHeader(title: String, caption: String) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(caption, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+    }
+}
+
+/**
+ * Swipe right to confirm (4.2 manipulating; IR3 one action). Only offered when nothing is missing, so a swipe can never
+ * count an item whose category is still unknown. The Undo toast takes it back (IR4).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToConfirm(txn: TransactionEntity, vm: ReviewViewModel, content: @Composable () -> Unit) {
+    val canSwipe = txn.category != null
+    val swipe = rememberSwipeToDismissBoxState()
+    LaunchedEffect(swipe.currentValue) {
+        if (swipe.currentValue == SwipeToDismissBoxValue.StartToEnd) vm.confirm(txn)
+    }
+    SwipeToDismissBox(
+        state = swipe,
+        enableDismissFromStartToEnd = canSwipe,
+        enableDismissFromEndToStart = false,
+        backgroundContent = {
+            // Drawn only while the card is being dragged, so it never peeks out behind a resting card.
+            if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Row(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(GreenSoft).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Outlined.Check, null, tint = GreenText)
+                Text("Confirm", color = GreenText, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    ) { content() }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

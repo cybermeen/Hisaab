@@ -51,6 +51,8 @@ class MessageParserTest {
     @Test
     fun allCapsMerchantIsTidied() {
         assertEquals("Imtiaz Super Market", MessageParser.parse("Rs 900 debited at IMTIAZ SUPER MARKET on 12-Oct").merchant)
+        // Short all-caps names are acronyms and keep their capitals.
+        assertEquals("KFC Gulberg", MessageParser.parse("Rs 900 debited at KFC GULBERG on 12-Oct").merchant)
     }
 
     @Test
@@ -107,6 +109,13 @@ class MessageParserTest {
         assertEquals(MessageKind.UNREADABLE, r.kind)
         assertEquals(125_000L, r.amountMinor)
         assertEquals("Imtiaz Super Market", r.merchant)
+    }
+
+    @Test
+    fun merchantStopsBeforeInYourWallet() {
+        // "received from HBL in your wallet": the merchant is HBL, not the rest of the sentence.
+        assertEquals("HBL", MessageParser.parse("Rs 5,000 received from HBL in your wallet").merchant)
+        assertEquals("Xanders", MessageParser.parse("PKR 900 spent at Xanders in Karachi on card ending 4471.").merchant)
     }
 
     @Test

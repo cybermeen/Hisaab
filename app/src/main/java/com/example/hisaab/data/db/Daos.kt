@@ -144,6 +144,19 @@ interface TransactionDao {
     @Query("SELECT category FROM transactions WHERE category IS NOT NULL ORDER BY occurredAt DESC LIMIT 40")
     fun observeRecentCategories(): Flow<List<String>>
 
+    /** Catch-up replay guard: the same message already saved (live) before [createdBefore]. Any status counts. */
+    @Query(
+        "SELECT COUNT(*) FROM transactions WHERE sourceId = :sourceId AND amountMinor = :amountMinor AND direction = :direction " +
+            "AND channel IN ('SMS', 'NOTIFICATION') AND occurredAt BETWEEN :from AND :to AND createdAt < :createdBefore"
+    )
+    suspend fun countSameMessageBefore(sourceId: String, amountMinor: Long, direction: String, from: Long, to: Long, createdBefore: Long): Int
+
+    /** Confirmed transfers in a range: kept out of spending, and stated next to the total (IR2, FR20). */
+    @Query(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(amountMinor), 0) AS amountMinor FROM transactions " +
+            "WHERE status = 'CONFIRMED' AND isTransfer = 1 AND occurredAt >= :start AND occurredAt < :end"
+    )
+    fun observeTransfers(start: Long, end: Long): Flow<ExcludedTotal>
 }
 
 @Dao
@@ -190,6 +203,16 @@ interface BudgetDao {
     @Query("SELECT * FROM budgets WHERE month = :month")
     fun observeForMonth(month: String): Flow<List<BudgetEntity>>
 
+    @Query("SELECT * FROM budgets WHERE month = :month")
+    suspend fun getForMonth(month: String): List<BudgetEntity>
+
+    @Query("SELECT COUNT(*) FROM budgets WHERE month = :month")
+    suspend fun countForMonth(month: String): Int
+
+    /** The most recent earlier month that has any budget ("2026-09" sorts before "2026-10"). */
+    @Query("SELECT MAX(month) FROM budgets WHERE month < :month")
+    suspend fun latestMonthBefore(month: String): String?
+
 }
 
 @Dao
@@ -209,6 +232,13 @@ interface CaptureEventDao {
 
     @Query("UPDATE capture_events SET acknowledged = 1 WHERE outcome = 'UNREADABLE'")
     suspend fun acknowledgeUnreadable()
+
+    /** A message from this source with this [outcome], at about this time, already logged before [loggedBefore]. */
+    @Query(
+        "SELECT COUNT(*) FROM capture_events WHERE outcome = :outcome AND sourceId = :sourceId " +
+            "AND messageAt BETWEEN :from AND :to AND occurredAt < :loggedBefore"
+    )
+    suspend fun countEventsNear(sourceId: String, outcome: String, from: Long, to: Long, loggedBefore: Long): Int
 }
 
 @Dao

@@ -65,7 +65,7 @@ class DetailViewModel(private val app: HisaabApplication, private val txnId: Str
         if (!always) return
         viewModelScope.launch(Dispatchers.IO) {
             val token = repo.saveRule(asked.merchant, asked.category)
-            app.undo.show("Done. Future ${asked.merchantLabel} payments will be ${asked.category}.", token)
+            app.undo.show("Rule created: ${asked.merchantLabel} → ${asked.category}. Manage it in Settings › Category rules.", token)
         }
     }
 
@@ -75,6 +75,13 @@ class DetailViewModel(private val app: HisaabApplication, private val txnId: Str
     }
     fun confirm() = run("Added to your spending") { repo.confirm(it) }
     fun notMine() = run("Removed. It will not be counted.") { repo.reject(it) }
+    /** The screen closes straight after, which clears this ViewModel, so the work runs in the app's scope instead. */
+    fun delete() {
+        val current = uiState.value.txn ?: return
+        app.applicationScope.launch {
+            app.undo.show("Deleted ${com.example.hisaab.util.Money.format(current.amountMinor)} · ${current.merchant}", repo.delete(current))
+        }
+    }
 
     fun dismissPrompt() = prompt.update { null }
 }

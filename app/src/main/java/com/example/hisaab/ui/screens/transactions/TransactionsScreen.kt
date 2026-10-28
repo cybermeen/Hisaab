@@ -115,7 +115,7 @@ fun TransactionsScreen(
                             Text(formatMoney(state.countedMinor), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
                             if (state.needsReviewCount > 0) {
                                 TextButton(onClick = onReviewClick, modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text("${state.needsReviewCount} waiting for review, not counted yet", color = Teal)
+                                    Text("${state.needsReviewCount} waiting for review · ${formatMoney(state.needsReviewMinor)} not counted", color = Teal)
                                 }
                             }
                         }

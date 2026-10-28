@@ -119,6 +119,7 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val digital = sources.filter { it.type != SourceType.CASH }
     val hasInternet = remember { vm.hasInternetPermission }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     ScreenColumn(topBar = { HisaabTopBar("Privacy Centre", onBack) }) {
         val active = !paused && status.overall != CaptureStatus.DISCONNECTED
@@ -172,6 +173,23 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (!hasInternet) {
+                Text(
+                    "Check it yourself: open App info › Permissions, then the ⋮ menu › All permissions (on most phones). An app that can use the internet lists \"Have full network access\". Hisaab does not.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Open App info", color = com.example.hisaab.ui.theme.Teal) }
+            }
             Text(
                 "Voice entry uses the microphone only while you tap it. Your phone's speech service turns your voice into text; Hisaab never records or keeps audio, only the expenses you save.",
                 style = MaterialTheme.typography.bodySmall,
@@ -249,8 +267,14 @@ private fun SourceReadRow(source: SourceEntity, count: Int) {
     ) {
         Icon(if (bank) Icons.Outlined.Sms else Icons.Outlined.Notifications, null, tint = InkNavy, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (bank) "${source.displayName} · selected bank sender" else "${source.displayName} · app", style = MaterialTheme.typography.titleMedium)
-            if (bank) Text("Bank SMS · sender ${source.identifier ?: source.displayName}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text(if (bank) "${source.displayName} · selected bank sender" else "${source.displayName} · wallet app", style = MaterialTheme.typography.titleMedium)
+            // The exact identifiers matched, so the user can check precisely what is read (S20, FR17).
+            val ids = (com.example.hisaab.data.capture.SourceCatalog.byId(source.id)?.identifiers ?: listOfNotNull(source.identifier)).joinToString(", ")
+            Text(
+                if (bank) "SMS from sender: $ids" else "Notifications from package: $ids",
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                color = InkMuted,
+            )
         }
         Text(
             if (bank) "$count SMS" else "$count alert${if (count == 1) "" else "s"}",

@@ -50,8 +50,15 @@ class ClashViewModel(private val app: HisaabApplication, groupId: String) : View
         viewModelScope.launch(Dispatchers.IO) { app.undo.show(message, block()) }
     }
 
-    /** "It is one payment": the first record survives, the other stays linked and out of the totals (FR8). */
-    fun merge(group: List<TransactionEntity>) = act("Merged into one payment") { app.repository.merge(group, group.first()) }
+    /**
+     * "It is one transfer / payment": one record survives, the other stays linked and out of the totals (FR8).
+     * For a move between the user's own accounts the debit side survives and is marked as a transfer.
+     */
+    fun merge(group: List<TransactionEntity>) {
+        val transfer = group.map { it.direction }.distinct().size > 1
+        val survivor = group.firstOrNull { it.direction == com.example.hisaab.data.model.Direction.DEBIT } ?: group.first()
+        act(if (transfer) "Merged into one transfer. Not counted as spending." else "Merged into one payment") { app.repository.merge(group, survivor) }
+    }
     fun keepBoth(group: List<TransactionEntity>) = act("Both payments are counted") { app.repository.keepBoth(group) }
     fun notMine(group: List<TransactionEntity>) = act("Removed. Nothing here will be counted.") { app.repository.rejectAll(group) }
 }
@@ -71,20 +78,43 @@ fun ClashScreen(groupId: String, onBack: () -> Unit, vm: ClashViewModel = appVie
             Text("Nothing to compare here.", color = InkMuted)
             return@ScreenColumn
         }
-        InfoBox("These look like the same payment seen twice. Neither is counted until you decide.")
+        val isTransfer = group.map { it.direction }.distinct().size > 1
+        InfoBox(whyLinked(group, sources) + " Neither is counted until you decide.")
         Spacer(Modifier.height(12.dp))
         group.forEach { txn ->
-            Card(border = true, modifier = Modifier.padding(bottom = 10.dp)) { TransactionRow(txn.toRowData(sources)) }
+            Card(border = true, modifier = Modifier.padding(bottom = 10.dp)) {
+                TransactionRow(txn.toRowData(sources))
+                // The facts needed to decide, side by side for every candidate (S15).
+                Text(
+                    "${if (txn.direction == com.example.hisaab.data.model.Direction.DEBIT) "Money out" else "Money in"} · " +
+                        "${exactTime(txn.occurredAt)} · ${txn.txnId}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    color = InkMuted,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                )
+            }
         }
         Text(
-            "Combining keeps one record and links the other, so nothing is lost.",
+            "Merging keeps one record and links the other to it. Nothing is deleted.",
             style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(vertical = 8.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton("It's one payment: merge", { vm.merge(group) })
+            PrimaryButton(if (isTransfer) "It's one transfer: merge" else "It's one payment: merge", { vm.merge(group) })
             SecondaryButton("Two separate payments", { vm.keepBoth(group) })
-            DangerButton("Not mine", { vm.notMine(group) }, soft = true)
+            DangerButton("Neither is mine", { vm.notMine(group) }, soft = true)
         }
         Spacer(Modifier.height(24.dp))
     }
 }
+
+/** "Same amount, Rs 5,000, from HBL and NayaPay, 11 seconds apart." States why the records were linked (S15). */
+private fun whyLinked(group: List<TransactionEntity>, sources: Map<String, SourceEntity>): String {
+    val names = group.map { sources[it.sourceId]?.displayName ?: it.sourceId }.distinct()
+    val seconds = ((group.maxOf { it.occurredAt } - group.minOf { it.occurredAt }) / 1000).coerceAtLeast(0)
+    val gap = if (seconds < 120) "$seconds seconds apart" else "${seconds / 60} minutes apart"
+    return "Linked because the same amount, ${com.example.hisaab.util.Money.format(group.first().amountMinor)}, arrived from " +
+        "${names.joinToString(" and ")}, $gap."
+}
+
+private fun exactTime(millis: Long): String =
+    java.text.SimpleDateFormat("d MMM, HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(millis))

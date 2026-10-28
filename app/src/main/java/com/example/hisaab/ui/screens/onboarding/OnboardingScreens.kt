@@ -248,7 +248,12 @@ private fun Bullet(icon: ImageVector, text: String) {
 // ---------------------------------------------------------------- S2 Sources
 
 @Composable
-fun SourcesScreen(onBack: () -> Unit, onContinue: (hasBank: Boolean, hasWallet: Boolean) -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
+fun SourcesScreen(
+    onBack: () -> Unit,
+    onContinue: (hasBank: Boolean, hasWallet: Boolean) -> Unit,
+    onCashOnly: () -> Unit = {},
+    vm: OnboardingViewModel = onboardingViewModel(),
+) {
     val selected by vm.selected.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val shown = SourceCatalog.all.filter { it.name.contains(query.trim(), ignoreCase = true) }
@@ -260,6 +265,8 @@ fun SourcesScreen(onBack: () -> Unit, onContinue: (hasBank: Boolean, hasWallet: 
         subtitle = "Select the banks and wallets you use. Only selected sources are processed.",
         buttons = {
             PrimaryButton("Continue", enabled = ready, onClick = { vm.saveSources { onContinue(vm.hasBank, vm.hasWallet) } })
+            // Skipping capture entirely still leaves a working app for cash (Flow C).
+            if (!ready) SecondaryButton("Use cash only for now", onClick = { vm.useCashOnly(onCashOnly) })
         },
     ) {
         HisaabTextField(query, vm::setQuery, "Search banks or wallets", leading = Icons.Outlined.Search, filled = false)
@@ -493,7 +500,10 @@ fun NotificationAccessScreen(onBack: () -> Unit, onNext: () -> Unit, onPrivacy: 
         } else {
             Text("Grant opens Android settings; enable access for Hisaab.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             Spacer(Modifier.height(8.dp))
+            // Blocked state (S4): sideloaded apps need "Allow restricted settings" before this switch works.
             InfoBox("If the switch is greyed out, open app info, tap the ⋮ menu and choose Allow restricted settings. Then try again.")
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Open app info", onClick = { context.openAppInfo() })
         }
     }
 }

@@ -32,6 +32,10 @@ class VoiceViewModel(private val app: HisaabApplication) : ViewModel() {
     var heard by mutableStateOf("")
         private set
     var partial by mutableStateOf("")
+    /** The last words the speech service reported, kept after a failure so the manual form can start with them. */
+    var lastPartial = ""
+    /** Microphone loudness, 0 to 1, while listening. */
+    var level by mutableStateOf(0f)
     var listening by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     /** True when the phone could not listen offline: the screen then offers the voice settings or online speech once. */
@@ -72,9 +76,16 @@ class VoiceViewModel(private val app: HisaabApplication) : ViewModel() {
 
     fun remove(row: DraftRow) { rows.remove(row) }
 
+    /** What could be understood before recognition failed: amount and place for the manual form (Flow B failure branch). */
+    fun understoodSoFar(): Pair<Long?, String?> {
+        val draft = VoiceParser.parse(lastPartial.ifBlank { typed }).firstOrNull()
+        return draft?.amountMinor to draft?.merchant?.ifBlank { null }
+    }
+
     fun startOver() {
         rows.clear()
         heard = ""
+        lastPartial = ""
         partial = ""
         message = null
     }
@@ -90,7 +101,8 @@ class VoiceViewModel(private val app: HisaabApplication) : ViewModel() {
             NewExpense(it.amountMinor!!, it.category, it.note.trim(), minOf(it.occurredAt, now), it.merchant.trim())
         }
         val unplaced = entries.count { it.category == null }
-        viewModelScope.launch(Dispatchers.IO) {
+        // The screen closes as soon as Save is pressed; the app scope outlives this ViewModel so the save always finishes.
+        app.applicationScope.launch {
             val token = app.repository.addManualBatch(entries, SourceCatalog.CASH_ID)
             val total = entries.sumOf { it.amountMinor }
             app.undo.show(

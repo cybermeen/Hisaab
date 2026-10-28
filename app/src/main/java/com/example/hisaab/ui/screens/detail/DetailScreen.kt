@@ -94,7 +94,9 @@ fun DetailScreen(
     val style = categoryStyle(txn.category)
 
     ScreenColumn(topBar = {
-        HisaabTopBar("Transaction", onBack, trailing = if (txn.channel.name == "MANUAL") {
+        // Every field of every record can be corrected, captured ones included (FR11). Merged and deleted records are history only.
+        val editable = txn.status != TxnStatus.MERGED && txn.status != TxnStatus.DELETED
+        HisaabTopBar("Transaction", onBack, trailing = if (editable) {
             { TextButton(onClick = { onEdit(txn.txnId) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Edit", color = androidx.compose.ui.graphics.Color.White) } }
         } else null)
     }) {
@@ -115,6 +117,7 @@ fun DetailScreen(
                         TxnStatus.POSSIBLE_DUPLICATE -> StatusPill("Possible duplicate", PillKind.Danger)
                         TxnStatus.REJECTED -> StatusPill("Not mine", PillKind.Neutral)
                         TxnStatus.MERGED -> StatusPill("Merged", PillKind.Neutral)
+                        TxnStatus.DELETED -> StatusPill("Deleted", PillKind.Neutral)
                         else -> StatusPill("Counted", PillKind.Good)
                     }
                     if (txn.isTransfer) StatusPill("Transfer", PillKind.Neutral)
@@ -129,8 +132,15 @@ fun DetailScreen(
         Card(border = true) {
             FieldRow("Date", detailDateTime(txn.occurredAt))
             HorizontalDivider(color = PanelBlue)
-            FieldRow("Source", sourceLabel(state.source) + (state.source?.displayName?.let { if (state.source?.type?.name == "BANK") " · $it" else "" } ?: ""))
+            FieldRow("Source", sourceLine(txn.channel, state.source?.displayName))
             HorizontalDivider(color = PanelBlue)
+            txn.confidence?.let { confidence ->
+                // How sure the parser was when it read the message (FR5). Shown in words as well as a number.
+                val percent = (confidence * 100).toInt()
+                val words = if (confidence >= com.example.hisaab.data.capture.MessageParser.CONFIDENT) "High" else "Low, so it was checked by you"
+                FieldRow("Read confidence", "$words · $percent%")
+                HorizontalDivider(color = PanelBlue)
+            }
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = "Change category") { categoryOpen = true }.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -205,11 +215,19 @@ fun DetailScreen(
             PrimaryButton("Confirm", vm::confirm)
             Spacer(Modifier.height(8.dp))
         }
-        if (txn.status != TxnStatus.REJECTED && txn.channel.name != "MANUAL") {
-            DangerButton("Not mine", vm::notMine, soft = true)
+        val manual = txn.channel.name == "MANUAL" || txn.channel.name == "VOICE"
+        if (txn.status != TxnStatus.REJECTED && txn.status != TxnStatus.DELETED && txn.status != TxnStatus.MERGED) {
+            // Captured records are "Not mine" (kept, out of totals); the user's own entries can be deleted. Both have Undo (IR4).
+            if (manual) DangerButton("Delete", { vm.delete(); onBack() }, soft = true)
+            else DangerButton("Not mine", vm::notMine, soft = true)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("ID ${txn.txnId}", style = MaterialTheme.typography.labelMedium, color = InkMuted, modifier = Modifier.weight(1f))
+            Text(
+                "ID ${txn.txnId}",
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                color = InkMuted,
+                modifier = Modifier.weight(1f),
+            )
             IconButton(onClick = { clipboard.setText(AnnotatedString(txn.txnId)) }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy transaction ID", tint = InkMuted)
             }
@@ -253,10 +271,22 @@ private fun historyLine(e: AuditLogEntity): String {
     }
 }
 
+/** Names the channel the record came through, e.g. "HBL · bank SMS" or "SadaPay · wallet notification". */
+private fun sourceLine(channel: com.example.hisaab.data.model.Channel, sourceName: String?): String {
+    val via = when (channel) {
+        com.example.hisaab.data.model.Channel.SMS -> "bank SMS"
+        com.example.hisaab.data.model.Channel.NOTIFICATION -> "wallet notification"
+        com.example.hisaab.data.model.Channel.VOICE -> "spoken by you"
+        com.example.hisaab.data.model.Channel.MANUAL -> "entered by you"
+    }
+    return listOfNotNull(sourceName, via).joinToString(" · ")
+}
+
 private fun statusWords(s: String?) = when (s) {
     "CONFIRMED" -> "counted"
     "UNCLEAR" -> "needs review"
     "POSSIBLE_DUPLICATE" -> "possible duplicate"
     "REJECTED" -> "not mine"
+    "DELETED" -> "deleted"
     else -> s?.lowercase() ?: "none"
 }

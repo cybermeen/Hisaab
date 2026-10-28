@@ -127,6 +127,9 @@ object InsightsEngine {
                 "This is the largest single counted payment this month, shown when it is at least 15% of the total.",
             )
         }
-        return out
+        // FR15 asks for four to six insights; the most important rules come first, so keep the first six.
+        return out.take(MAX_INSIGHTS)
     }
+
+    const val MAX_INSIGHTS = 6
 }

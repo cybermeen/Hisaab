@@ -73,6 +73,20 @@ class OnboardingViewModel(private val app: HisaabApplication) : ViewModel() {
         }
     }
 
+    /** Flow C failure branch: no bank or wallet at all. The app works in manual-only mode and can be set up later in Settings. */
+    fun useCashOnly(then: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val dao = app.database.sourceDao()
+                dao.deleteAll()
+                dao.upsertAll(listOf(SourceCatalog.cash.toEntity()))
+            }
+            _selected.value = emptySet()
+            app.settings.setOnboardingComplete(true)
+            then()
+        }
+    }
+
     fun refreshPermissions() = app.captureMonitor.refresh()
 
     /** Reads the inbox for the last 24 hours and summarises what it found (S6). */

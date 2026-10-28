@@ -19,6 +19,8 @@ class SpeechListener(
     /** The message to show, and whether the cause is that the phone could not listen offline. */
     private val onProblem: (String, Boolean) -> Unit,
     private val onStopped: () -> Unit,
+    /** Loudness while listening, roughly -2 (silence) to 10 dB, for the level indicator (S12). */
+    private val onLevel: (Float) -> Unit = {},
 ) {
     private var recognizer: SpeechRecognizer? = null
 
@@ -60,7 +62,7 @@ class SpeechListener(
 
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) = onLevel(rmsdB)
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}

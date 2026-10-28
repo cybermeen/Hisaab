@@ -80,6 +80,7 @@ fun EntryScreen(
     vm: EntryViewModel = appViewModel { _, app -> EntryViewModel(app, txnId, category, prefill) },
 ) {
     val sources by vm.sources.collectAsStateWithLifecycle()
+    val recent by vm.recentCategories.collectAsStateWithLifecycle()
     var datePicker by remember { mutableStateOf(false) }
     var timePicker by remember { mutableStateOf(false) }
     var sourceOpen by remember { mutableStateOf(false) }
@@ -87,7 +88,7 @@ fun EntryScreen(
     LaunchedEffect(vm.saved) { if (vm.saved) onDone() }
 
     Column(Modifier.fillMaxWidth().imePadding()) {
-        HisaabTopBar(if (vm.isEditing) "Edit expense" else "Add cash expense", onDone)
+        HisaabTopBar(if (vm.editingCaptured) "Edit transaction" else if (vm.isEditing) "Edit expense" else "Add cash expense", onDone)
         Spacer(Modifier.height(10.dp))
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
         // Amount
@@ -104,7 +105,7 @@ fun EntryScreen(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Category grid: the main ones, then "More" for the rest
             Text("Category", style = MaterialTheme.typography.labelLarge, color = InkMuted)
-            CategoryPicker(vm.category, vm::pickCategory)
+            CategoryPicker(vm.category, vm::pickCategory, recent = recent)
 
             // Date and time
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -120,6 +121,10 @@ fun EntryScreen(
                 }
             }
 
+            HisaabTextField(
+                vm.merchant, { vm.merchant = it }, if (vm.editingCaptured) "Merchant" else "Paid to (optional)",
+                Modifier.fillMaxWidth().semantics { contentDescription = "Merchant or person paid" },
+            )
             HisaabTextField(vm.note, { vm.note = it }, "Note (optional)", Modifier.fillMaxWidth())
             vm.hint?.let {
                 if (vm.showHint) Text(it, style = MaterialTheme.typography.bodySmall, color = RedText)

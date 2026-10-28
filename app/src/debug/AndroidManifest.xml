@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Debug builds only: lets DEBUG_NOTIFY post a fake wallet alert on Android 13+. The release APK does not have it. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application>
         <!-- Debug builds only: lets adb push a message through the real capture pipeline. -->
         <receiver

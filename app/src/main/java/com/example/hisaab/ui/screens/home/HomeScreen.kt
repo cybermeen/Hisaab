@@ -151,11 +151,12 @@ fun HomeScreen(
             } else if (showEmpty) {
                 EmptyHome(onAddClick = { showAdd = true }, onCaptureStatusClick = onCaptureStatusClick)
             } else {
-                TotalCard(state, onBudgetClick, onTotalClick)
+                // Above the total, so the total is never read as final while items are still held out (iteration log #1).
                 if (state.excluded.count > 0) {
-                    Spacer(Modifier.height(12.dp))
                     ReviewBanner(state, onClick = onReviewClick)
+                    Spacer(Modifier.height(12.dp))
                 }
+                TotalCard(state, onBudgetClick, onTotalClick)
                 Spacer(Modifier.height(20.dp))
                 CategorySection(state, onSeeAll = onTotalClick)
                 Spacer(Modifier.height(20.dp))
@@ -167,7 +168,7 @@ fun HomeScreen(
                     CategoryBars(
                         state.breakdown,
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 8.dp),
-                        onClick = { editingBudget = it },
+                        onClick = { if (it.grouped) onTotalClick() else editingBudget = it },
                     )
                 }
                 Spacer(Modifier.height(96.dp)) // room for the floating button
@@ -310,15 +311,26 @@ private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit, onClick: ()
             }
             Spacer(Modifier.height(8.dp))
             val percent = if (budget > 0) (state.spentMinor * 100 / budget).toInt() else 0
+            val daysLeft = (state.daysInMonth - state.dayOfMonth).coerceAtLeast(0)
+            val leftText = if (state.isCurrentMonth) " · $daysLeft day${if (daysLeft == 1) "" else "s"} left" else ""
             val paceText = if (state.spentMinor > budget) {
-                "Over budget by ${formatMoney(state.spentMinor - budget)}"
+                "Over budget by ${formatMoney(state.spentMinor - budget)}$leftText"
             } else {
-                "Day ${state.dayOfMonth} of ${state.daysInMonth} · $percent% spent"
+                "Day ${state.dayOfMonth} of ${state.daysInMonth}$leftText · $percent% spent"
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(paceText, style = MaterialTheme.typography.bodySmall, color = Color.White)
                 Text("Budget pace", style = MaterialTheme.typography.bodySmall, color = Color.White)
             }
+        }
+        // Money moved between the user's own accounts is not spending; say how much was left out (IR2, FR20).
+        if (state.transfers.count > 0) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "${formatMoney(state.transfers.amountMinor)} in ${state.transfers.count} transfer${if (state.transfers.count == 1) "" else "s"} not counted as spending",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.9f),
+            )
         }
     }
 }
@@ -357,7 +369,7 @@ private fun ReviewBanner(state: HomeUiState, onClick: () -> Unit) {
     }
 }
 
-/** The three biggest categories as small cards. The full breakdown lives on Insights. */
+/** The five biggest categories plus Other (IR11). The full breakdown lives on Insights. */
 @Composable
 private fun CategorySection(state: HomeUiState, onSeeAll: () -> Unit) {
     Row(
