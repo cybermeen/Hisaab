@@ -173,11 +173,7 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-<<<<<<< HEAD
-                "Voice entry uses the microphone only while you tap it. Your phone's speech service turns your voice into text; Hisaab never records or keeps audio, only the expenses you save.",
-=======
-                "Exception: voice entry. Your phone's speech service (usually Google's) sends what you say over the internet to turn it into text. Hisaab keeps only the text. You can type instead.",
->>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
+                "Voice entry uses the microphone only while you tap it. Your phone's own speech service turns your voice into text — on most phones that is Google's, and it sends the audio to do that. Hisaab receives only the text, never keeps audio, and has no internet access of its own.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),

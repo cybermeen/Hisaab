@@ -102,8 +102,6 @@ class MerchantCategorizerTest {
         org.junit.Assert.assertTrue("Imtiaz Super Market" in list.getValue("Shopping"))
         org.junit.Assert.assertTrue("Other" !in list.keys)
     }
-<<<<<<< HEAD
-=======
 
     @Test
     fun popularKarachiPlacesAndEverydayWordsAreCategorised() {
@@ -120,5 +118,4 @@ class MerchantCategorizerTest {
         assertEquals("Food", category("shawarma"))
         assertEquals("Other", category("haircut"))
     }
->>>>>>> 7fee3ef54bee5ab47938de456fd3c8444d9b8daa
 }
