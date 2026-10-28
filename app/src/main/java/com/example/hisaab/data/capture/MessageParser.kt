@@ -20,47 +20,188 @@ data class ParsedMessage(
 )
 
 /**
- * Reads amount, direction and merchant out of a bank SMS or wallet notification (FR3).
- * Pure text in, structured result out; the text itself is never stored (NFR2).
+ * Reads amount, direction and merchant out of the banks and wallets this project supports:
+ * Faysal Bank, Meezan Bank and Dubai Islamic (SMS), Easypaisa and NayaPay (wallet notifications).
+ *
+ * Each source has its own parser keyed to that institution's real message format, because the formats
+ * differ too much for one pattern to read them reliably. [parse] routes by source id; if a message from a
+ * known source does not fit its format (a new wording, say), it falls back to [parseGeneric] so a best
+ * effort is still made. Pure text in, structured result out; the text itself is never stored (NFR2).
  */
 object MessageParser {
     const val CONFIDENT = 0.8f
 
+    // ---- shared detectors --------------------------------------------------
+
     private val otp = Regex("""\b(otp|one[- ]?time (password|pin|code)|verification code|do not share|never share)\b""", RegexOption.IGNORE_CASE)
     private val promo = Regex(
-        """\b(win|offer|discount|promo|apply now|click|subscribe|limited time|lucky|congratulations|free|%\s*off)\b|https?://|www\.""",
+        """\b(win|offer|discount|promo|apply now|click|subscribe|limited time|lucky|congratulations|%\s*off)\b|https?://|www\.""",
         RegexOption.IGNORE_CASE,
     )
-    private val debitWords = Regex(
-        """\b(debited|debit|spent|paid|payment|purchase|purchased|withdrawn|withdrawal|sent|transferred to|charged|deducted)\b""",
+    private val debitWords = Regex("""\b(debited|debit|spent|paid|payment|purchase|purchased|withdrawn|withdrawal|sent|transferred to|charged|deducted)\b""", RegexOption.IGNORE_CASE)
+    private val creditWords = Regex("""\b(credited|credit|received|refund|refunded|deposited|reversal|reversed)\b""", RegexOption.IGNORE_CASE)
+
+    /** The transaction amount: the first "PKR 12,000.00" / "Rs. 10.0" / "Rs.10" in the message. */
+    private val currencyAmount = Regex("""(?:PKR|Rs)\.?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
+
+    /** Bank or wallet names that trail a counterparty ("ALI RAZA SADA PAY" -> "ALI RAZA"). */
+    private val bankTail = Regex(
+        """\s+(FAYSAL BANK( LIMITED)?|MEEZAN BANK( LIMITED)?|DUBAI ISLAMIC( BANK)?( PAKISTAN)?( LIMITED)?|HABIB BANK( LIMITED)?|UNITED BANK( LIMITED)?|ALLIED BANK( LIMITED)?|BANK ALFALAH( LIMITED)?|MCB( BANK)?( LIMITED)?|STANDARD CHARTERED( BANK)?( PAKISTAN)?|ASKARI BANK( LIMITED)?|SONERI BANK( LIMITED)?|JS BANK( LIMITED)?|BANK AL HABIB( LIMITED)?|SILKBANK( LIMITED)?|SUMMIT BANK( LIMITED)?|SADA ?PAY|NAYA ?PAY|EASY ?PAISA|JAZZ ?CASH|U ?MICROFINANCE( BANK)?( LIMITED)?|TELENOR( MICROFINANCE)?( BANK)?|MOBILINK( MICROFINANCE)?( BANK)?|FINCA( MICROFINANCE)?( BANK)?|TMFB|ASBL|MBL|DIBPL|FBL)$""",
         RegexOption.IGNORE_CASE,
     )
-    private val creditWords = Regex(
-        """\b(credited|credit|received|refund|refunded|deposited|reversal|reversed)\b""",
-        RegexOption.IGNORE_CASE,
+
+    // ---- entry point -------------------------------------------------------
+
+    fun parse(text: String, sourceId: String? = null): ParsedMessage {
+        val raw = text.trim()
+        if (raw.isEmpty()) return ParsedMessage(MessageKind.UNREADABLE)
+        // Newlines and runs of spaces vary between phones; one space everywhere makes the formats readable.
+        val body = raw.replace(Regex("\\s+"), " ")
+
+        // A bank or wallet OTP must never be read as a transaction, whatever the source.
+        if (otp.containsMatchIn(body)) return ParsedMessage(MessageKind.OTP)
+
+        val specific = when (sourceId) {
+            "faysal" -> parseFaysal(body)
+            "meezan" -> parseMeezan(body)
+            "dib" -> parseDubaiIslamic(body)
+            "easypaisa" -> parseEasypaisa(body)
+            "nayapay" -> parseNayapay(body)
+            else -> null
+        }
+        if (specific != null) return specific
+
+        return parseGeneric(body)
+    }
+
+    // ---- per-source parsers ------------------------------------------------
+
+    /** Faysal (FBL), sender 8757. Debit-card purchases carry a real merchant; transfers carry a person's name. */
+    private fun parseFaysal(body: String): ParsedMessage? {
+        val amount = firstAmount(body) ?: return null
+        Regex("""Debit Card purchase at (.+?) from\b""", RegexOption.IGNORE_CASE).find(body)?.let {
+            return txn(amount, Direction.DEBIT, clean(it.groupValues[1]))
+        }
+        Regex("""received from (.+?) A/C\b""", RegexOption.IGNORE_CASE).find(body)?.let {
+            // "...NAME <bankcode> A/C" — drop the bank code that sits just before "A/C".
+            return txn(amount, Direction.CREDIT, clean(dropLastToken(clean(it.groupValues[1]))))
+        }
+        if (creditWords.containsMatchIn(body)) return txn(amount, Direction.CREDIT, null)
+        if (debitWords.containsMatchIn(body)) return txn(amount, Direction.DEBIT, null)
+        return null
+    }
+
+    /** Meezan, sender 8079. The SMS gives amount and direction only, never a merchant, so these go to review. */
+    private fun parseMeezan(body: String): ParsedMessage? {
+        val amount = firstAmount(body) ?: return null
+        return when {
+            Regex("""has been debited|debited""", RegexOption.IGNORE_CASE).containsMatchIn(body) -> txn(amount, Direction.DEBIT, null)
+            Regex("""has been credited|credited""", RegexOption.IGNORE_CASE).containsMatchIn(body) -> txn(amount, Direction.CREDIT, null)
+            else -> null
+        }
+    }
+
+    /** Dubai Islamic (DIBPL), sender 2828. Raast transfers to or from a named person (and their bank). */
+    private fun parseDubaiIslamic(body: String): ParsedMessage? {
+        val amount = firstAmount(body) ?: return null
+        Regex("""sent to\s+(.+?) from your\b""", RegexOption.IGNORE_CASE).find(body)?.let {
+            return txn(amount, Direction.DEBIT, stripBankTail(clean(it.groupValues[1])))
+        }
+        Regex("""received from\s+(.+?) in your\b""", RegexOption.IGNORE_CASE).find(body)?.let {
+            return txn(amount, Direction.CREDIT, stripBankTail(clean(it.groupValues[1])))
+        }
+        return null
+    }
+
+    /** Easypaisa wallet notification. "sent to NAME" (debit) or "received ... from NAME" (credit). */
+    private fun parseEasypaisa(body: String): ParsedMessage? {
+        val amount = firstAmount(body) ?: return null
+        Regex("""sent to (.+?) via\b""", RegexOption.IGNORE_CASE).find(body)?.let {
+            return txn(amount, Direction.DEBIT, dropAccountTail(clean(it.groupValues[1])))
+        }
+        if (Regex("""you have received|received Rs""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+            val name = Regex(""" from (.+?) via\b""", RegexOption.IGNORE_CASE).find(body)?.let { dropAccountTail(clean(it.groupValues[1])) }
+            return txn(amount, Direction.CREDIT, name)
+        }
+        return null
+    }
+
+    /** NayaPay wallet notification. The title ("Off it goes", "Cha-Ching!") is noise; the body carries the facts. */
+    private fun parseNayapay(body: String): ParsedMessage? {
+        val amount = firstAmount(body) ?: return null
+        if (Regex("""\bsent to\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+            val n = Regex("""sent to (.+?)(?:\s*\(|\.|$)""", RegexOption.IGNORE_CASE).find(body)?.groupValues?.get(1)
+            return txn(amount, Direction.DEBIT, n?.let(::clean))
+        }
+        if (Regex("""received from\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+            val n = Regex("""received from (.+?)(?:\.|$)""", RegexOption.IGNORE_CASE).find(body)?.groupValues?.get(1)
+            return txn(amount, Direction.CREDIT, n?.let(::clean))
+        }
+        return null
+    }
+
+    // ---- helpers -----------------------------------------------------------
+
+    private fun txn(amountMinor: Long, direction: Direction, merchant: String?) = ParsedMessage(
+        kind = MessageKind.TRANSACTION,
+        amountMinor = amountMinor,
+        direction = direction,
+        merchant = merchant?.takeIf { it.isNotBlank() },
+        // A format-matched parse is trusted; whether it needs review is decided by the merchant/category, not this.
+        confidence = 0.95f,
     )
+
+    private fun firstAmount(body: String): Long? = currencyAmount.find(body)?.let { toMinor(it.groupValues[1]) }
+
+    private fun toMinor(raw: String): Long? {
+        val value = raw.replace(",", "").toBigDecimalOrNull() ?: return null
+        if (value.signum() <= 0 || value > BigDecimal(1_000_000_000)) return null
+        return value.multiply(BigDecimal(100)).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
+    }
+
+    private fun clean(s: String): String =
+        s.replace(Regex("\\s+"), " ").trim().trim('*', ',', '.', '-', ' ').replace(Regex("\\s+"), " ").trim()
+
+    private fun dropLastToken(s: String): String {
+        val t = s.trim()
+        val i = t.lastIndexOf(' ')
+        return if (i <= 0) t else t.substring(0, i)
+    }
+
+    private fun stripBankTail(name: String): String {
+        var out = name
+        // A counterparty may be "NAME <BANK>"; strip one trailing bank/wallet name if present.
+        bankTail.find(out)?.let { out = out.substring(0, it.range.first) }
+        return out.trim()
+    }
+
+    /** Drops trailing account-reference tokens such as "PK**FAYSPKKA****1357" from a captured name. */
+    private fun dropAccountTail(name: String): String {
+        val tokens = name.split(' ').toMutableList()
+        while (tokens.isNotEmpty() && looksLikeAccountRef(tokens.last())) tokens.removeAt(tokens.lastIndex)
+        return tokens.joinToString(" ").trim()
+    }
+
+    private fun looksLikeAccountRef(t: String): Boolean =
+        t.contains('*') || Regex("""\d{4,}""").containsMatchIn(t) || (t.length >= 6 && t.any { it.isDigit() } && t == t.uppercase())
+
+    // ---- generic fallback (kept for message shapes the specific parsers miss) ----
+
     private val amountPattern = Regex(
         """(?:rs\.?|pkr|rupees)\s*[:.]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:rs\b\.?|pkr\b)|\b(?:amount|amt)\s*(?:of)?\s*[:\-]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
         RegexOption.IGNORE_CASE,
     )
     private val cashWithdrawal = Regex("""\b(atm|cash withdrawal|cash withdrawn|cash advance)\b""", RegexOption.IGNORE_CASE)
-    private val transferLike = Regex(
-        """top[- ]?up|topped up|loaded (to|into)|own account|credit card (bill|payment)|card payment received""",
-        RegexOption.IGNORE_CASE,
-    )
+    private val transferLike = Regex("""top[- ]?up|topped up|loaded (to|into)|own account|credit card (bill|payment)|card payment received""", RegexOption.IGNORE_CASE)
     private val merchantPattern = Regex(
         """\b(?:at|to|from|@)\s+([A-Za-z0-9][A-Za-z0-9 &'*._#\-]{1,40}?)(?=\s+(?:on|for|via|using|with|dated|ref|txn|trx|id|bal|balance|avl|available|successful|successfully|has|have|was|is|completed|approved|declined|from|at|in|into)\b|[.,;:\n]|$)""",
         RegexOption.IGNORE_CASE,
     )
     private val notMerchant = Regex("""^(your|you|account|a/c|ac|acct|card|wallet|bank|ending|xxxx|\d+)\b""", RegexOption.IGNORE_CASE)
 
-    fun parse(text: String): ParsedMessage {
-        val body = text.trim()
-        if (body.isEmpty()) return ParsedMessage(MessageKind.UNREADABLE)
-
+    private fun parseGeneric(body: String): ParsedMessage {
         val hasDebit = debitWords.containsMatchIn(body)
         val hasCredit = creditWords.containsMatchIn(body)
-        if (otp.containsMatchIn(body)) return ParsedMessage(MessageKind.OTP)
         if (promo.containsMatchIn(body) && !hasDebit && !hasCredit) return ParsedMessage(MessageKind.PROMOTIONAL)
 
         val direction = when {
@@ -71,9 +212,7 @@ object MessageParser {
             else -> null
         }
         val merchant = findMerchant(body)
-
         val amounts = findAmounts(body)
-        // No amount in a recognised format: keep whatever else was understood so the manual form can start filled in.
         if (amounts.isEmpty()) return ParsedMessage(MessageKind.UNREADABLE, amountMinor = looseAmount(body), direction = direction, merchant = merchant)
         val ambiguous = amounts.distinct().size > 1
 
@@ -94,17 +233,6 @@ object MessageParser {
         )
     }
 
-    /** Amounts in paisa, skipping balances and limits, which are not the payment. */
-    private fun findAmounts(body: String): List<Long> =
-        amountPattern.findAll(body).mapNotNull { match ->
-            val before = body.substring(maxOf(0, match.range.first - 28), match.range.first).lowercase()
-            if (listOf("bal", "available", "avl", "limit").any { before.contains(it) }) return@mapNotNull null
-            val digits = (match.groups[1] ?: match.groups[2] ?: match.groups[3])?.value?.replace(",", "") ?: return@mapNotNull null
-            val value = digits.toBigDecimalOrNull() ?: return@mapNotNull null
-            if (value.signum() <= 0 || value > BigDecimal(1_000_000_000)) return@mapNotNull null
-            value.multiply(BigDecimal(100)).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
-        }.toList()
-
     private val looseNumber = Regex("""\b[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?\b|\b[0-9]+\.[0-9]{2}\b""")
 
     /** A lone number that looks like money (1,250 or 450.00) in a message with no currency marker; null if unsure. */
@@ -113,6 +241,14 @@ object MessageParser {
             .filter { it.signum() > 0 && it <= BigDecimal(1_000_000_000) }.distinct().toList()
         return values.singleOrNull()?.multiply(BigDecimal(100))?.setScale(0, java.math.RoundingMode.HALF_UP)?.toLong()
     }
+
+    private fun findAmounts(body: String): List<Long> =
+        amountPattern.findAll(body).mapNotNull { match ->
+            val before = body.substring(maxOf(0, match.range.first - 28), match.range.first).lowercase()
+            if (listOf("bal", "available", "avl", "limit").any { before.contains(it) }) return@mapNotNull null
+            val digits = (match.groups[1] ?: match.groups[2] ?: match.groups[3])?.value?.replace(",", "") ?: return@mapNotNull null
+            toMinor(digits)
+        }.toList()
 
     private fun findMerchant(body: String): String? {
         for (match in merchantPattern.findAll(body)) {
@@ -124,7 +260,6 @@ object MessageParser {
         return null
     }
 
-    /** "IMTIAZ SUPER MARKET" -> "Imtiaz Super Market"; short acronyms (HBL, KFC) and names with * or digits (KEENU*4471) stay as sent. */
     private fun tidy(raw: String): String {
         val collapsed = raw.replace(Regex("\\s+"), " ")
         if (collapsed.any { it == '*' || it == '#' } || collapsed != collapsed.uppercase()) return collapsed

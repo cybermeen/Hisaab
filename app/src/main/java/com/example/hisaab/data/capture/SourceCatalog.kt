@@ -25,16 +25,21 @@ data class SourceDefinition(
 object SourceCatalog {
     const val CASH_ID = "cash"
 
-    // The wallet package names are the apps' public Play Store ids as far as known; verify them on a real
-    // device before relying on them. Bank sender ids are the alphanumeric names banks send SMS from.
+    /**
+     * The institutions this build supports, each with a parser in [MessageParser] tuned to its real message format.
+     *
+     * The first identifier is the one shown in the Privacy Centre. For a bank it is the SMS sender the alerts come
+     * from, taken from real messages; more names are listed as fall-backs in case a network delivers under another
+     * sender. For a wallet it is the Android package name of the app whose notifications are read — VERIFY each
+     * package on a device with that app installed (see the notes handed over with this change), because a wrong
+     * package means the wallet's alerts are silently never captured.
+     */
     val all: List<SourceDefinition> = listOf(
-        SourceDefinition("hbl", "HBL", SourceType.BANK, listOf("HBL")),
-        SourceDefinition("meezan", "Meezan", SourceType.BANK, listOf("MEEZAN", "MeezanBank")),
-        SourceDefinition("ubl", "UBL", SourceType.BANK, listOf("UBL", "UBLDIGITAL")),
-        SourceDefinition("sadapay", "SadaPay", SourceType.WALLET, listOf("com.sadapay.app")),
-        SourceDefinition("nayapay", "NayaPay", SourceType.WALLET, listOf("com.nayapay.app")),
-        SourceDefinition("jazzcash", "JazzCash", SourceType.WALLET, listOf("com.techlogix.mobilinkcustomer")),
+        SourceDefinition("faysal", "Faysal Bank", SourceType.BANK, listOf("8757", "Faysal", "FaysalBank", "FBL")),
+        SourceDefinition("meezan", "Meezan Bank", SourceType.BANK, listOf("8079", "Meezan", "MeezanBank")),
+        SourceDefinition("dib", "Dubai Islamic", SourceType.BANK, listOf("2828", "DIB", "DIBPak", "DubaiIslamic")),
         SourceDefinition("easypaisa", "Easypaisa", SourceType.WALLET, listOf("pk.com.telenor.phoenix")),
+        SourceDefinition("nayapay", "NayaPay", SourceType.WALLET, listOf("com.nayapay.app")),
     )
 
     val cash = SourceDefinition(CASH_ID, "Cash", SourceType.CASH, emptyList())
@@ -47,7 +52,7 @@ object SourceCatalog {
         val sender = address.trim()
         return enabled.firstOrNull { source ->
             source.type == SourceType.BANK &&
-                (byId(source.id)?.identifiers ?: listOfNotNull(source.identifier)).any { it.equals(sender, ignoreCase = true) }
+                    (byId(source.id)?.identifiers ?: listOfNotNull(source.identifier)).any { it.equals(sender, ignoreCase = true) }
         }
     }
 
@@ -56,7 +61,7 @@ object SourceCatalog {
         if (packageName.isNullOrBlank()) return null
         return enabled.firstOrNull { source ->
             source.type == SourceType.WALLET &&
-                (byId(source.id)?.identifiers ?: listOfNotNull(source.identifier)).any { it == packageName }
+                    (byId(source.id)?.identifiers ?: listOfNotNull(source.identifier)).any { it == packageName }
         }
     }
 }

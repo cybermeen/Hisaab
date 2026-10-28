@@ -43,7 +43,7 @@ class CaptureProcessor(
     ): CaptureResult {
         if (isCapturePaused() || source.paused || !source.enabled) return CaptureResult.SKIPPED
 
-        val parsed = MessageParser.parse(text)
+        val parsed = MessageParser.parse(text, source.id)
         when (parsed.kind) {
             // An OTP or promotion found again by catch-up was already logged when it arrived live; log it only once.
             MessageKind.OTP -> return if (loggedBefore(source, CaptureOutcome.IGNORED, receivedAt, replayGuardBefore)) CaptureResult.IGNORED
