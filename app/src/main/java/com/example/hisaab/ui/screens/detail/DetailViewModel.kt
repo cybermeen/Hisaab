@@ -65,20 +65,23 @@ class DetailViewModel(private val app: HisaabApplication, private val txnId: Str
         if (!always) return
         viewModelScope.launch(Dispatchers.IO) {
             val token = repo.saveRule(asked.merchant, asked.category)
-            app.undo.show("Future ${asked.merchantLabel} payments: ${asked.category}.", token)
+            app.undo.show("Rule created: ${asked.merchantLabel} → ${asked.category}. Manage it in Settings › Category rules.", token)
         }
     }
 
-    /** A switch shows its own state, so unlike other changes it has no Undo toast. */
-    fun setTransfer(on: Boolean) {
-        val current = uiState.value.txn ?: return
-        viewModelScope.launch(Dispatchers.IO) { repo.setTransfer(current, on) }
-    }
+    fun setTransfer(on: Boolean) = run(if (on) "Marked as a transfer. It no longer counts as spending." else "Counted as spending again") { repo.setTransfer(it, on) }
     fun saveNote(note: String) {
         if (note != uiState.value.txn?.note) run("Note saved") { repo.setNote(it, note) }
     }
     fun confirm() = run("Added to your spending") { repo.confirm(it) }
     fun notMine() = run("Removed. It will not be counted.") { repo.reject(it) }
+    /** The screen closes straight after, which clears this ViewModel, so the work runs in the app's scope instead. */
+    fun delete() {
+        val current = uiState.value.txn ?: return
+        app.applicationScope.launch {
+            app.undo.show("Deleted ${com.example.hisaab.util.Money.format(current.amountMinor)} · ${current.merchant}", repo.delete(current))
+        }
+    }
 
     fun dismissPrompt() = prompt.update { null }
 }

@@ -51,6 +51,8 @@ data class TransactionsUiState(
     /** Counted spending for the month (confirmed, not a transfer), credits deducted. */
     val countedMinor: Long = 0,
     val needsReviewCount: Int = 0,
+    /** What those items add up to; stated next to the counted total (IR2). */
+    val needsReviewMinor: Long = 0,
     val groups: List<DayGroup> = emptyList(),
     /** True when the month holds records but none match the current filters. */
     val noMatches: Boolean = false,
@@ -84,8 +86,15 @@ class TransactionsViewModel(private val app: HisaabApplication) : ViewModel() {
     fun refresh() {
         viewModelScope.launch(Dispatchers.IO) {
             _refreshing.value = true
-            runCatching { app.captureEngine.catchUp() }
+            val added = runCatching { app.captureEngine.catchUp() }
             _refreshing.value = false
+            // S9: pull to refresh reports what it found, including when nothing was new or reading failed.
+            app.undo.show(
+                added.fold(
+                    onSuccess = { n -> if (n == 0) "Up to date · no new bank messages" else "$n new transaction${if (n == 1) "" else "s"} added" },
+                    onFailure = { "Couldn't check your messages. Try again from Capture health." },
+                ),
+            )
         }
     }
 
@@ -108,6 +117,7 @@ class TransactionsViewModel(private val app: HisaabApplication) : ViewModel() {
             monthLabel = monthLabel(f.month),
             countedMinor = counted.sumOf(::signed),
             needsReviewCount = rows.count { it.status == TxnStatus.UNCLEAR || it.status == TxnStatus.POSSIBLE_DUPLICATE },
+            needsReviewMinor = rows.filter { it.status == TxnStatus.UNCLEAR || it.status == TxnStatus.POSSIBLE_DUPLICATE }.sumOf { it.amountMinor },
             groups = groups,
             noMatches = rows.isNotEmpty() && matching.isEmpty(),
             monthIsEmpty = rows.isEmpty(),

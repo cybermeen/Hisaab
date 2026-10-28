@@ -57,6 +57,8 @@ data class HomeUiState(
     val dayOfMonth: Int = 1,
     val daysInMonth: Int = 30,
     val excluded: ExcludedTotal = ExcludedTotal(0, 0),
+    /** Confirmed transfers between the user's own accounts: not spending, but stated next to the total (IR2, FR20). */
+    val transfers: ExcludedTotal = ExcludedTotal(0, 0),
     val categories: List<CategoryRowData> = emptyList(),
     /** Every category with spending, for the "Where your money went" bars at the bottom. */
     val breakdown: List<CategoryBar> = emptyList(),
@@ -71,6 +73,8 @@ data class HomeUiState(
     val notice: HomeNotice? = null,
 )
 
+private data class Totals(val spent: Long, val categoryTotals: List<CategoryTotal>, val excluded: ExcludedTotal, val transfers: ExcludedTotal)
+
 private data class CaptureBits(
     val sources: List<SourceEntity>,
     val lastAt: Long?,
@@ -82,6 +86,18 @@ private data class CaptureBits(
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
     private val selectedMonth = MutableStateFlow(Months.containing(System.currentTimeMillis()))
+
+    init {
+        // A budget is set once and kept: a new month starts with last month's budgets until the user changes them.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { carryBudgetsForward(Months.containing(System.currentTimeMillis())) } }
+    }
+
+    private suspend fun carryBudgetsForward(month: MonthRange) {
+        val dao = app.database.budgetDao()
+        if (dao.countForMonth(month.key) > 0) return
+        val latest = dao.latestMonthBefore(month.key) ?: return
+        dao.upsertAll(dao.getForMonth(latest).map { it.copy(month = month.key) })
+    }
 
     val uiState: StateFlow<HomeUiState> = selectedMonth
         .flatMapLatest { month -> stateFor(month) }
@@ -131,7 +147,8 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             tx.observeSpent(month.start, month.end),
             tx.observeCategoryTotals(month.start, month.end),
             tx.observeExcluded(month.start, month.end),
-        ) { spent, categoryTotals, excluded -> Triple(spent, categoryTotals, excluded) }
+            tx.observeTransfers(month.start, month.end),
+        ) { spent, categoryTotals, excluded, transfers -> Totals(spent, categoryTotals, excluded, transfers) }
 
         val lists = combine(
             tx.observeRecentConfirmed(month.start, month.end, RECENT_LIMIT),
@@ -147,8 +164,9 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             tx.observeRecentCategories(),
         ) { sources, lastAt, status, unread, categories -> CaptureBits(sources, lastAt, status, unread, categories) }
 
-        combine(totals, lists, capture, notices()) { (spent, categoryTotals, excluded), (recent, budgets, count), bits, notice ->
-            buildState(month, spent, categoryTotals, excluded, recent, budgets, count, bits).copy(
+        combine(totals, lists, capture, notices()) { t, (recent, budgets, count), bits, notice ->
+            buildState(month, t.spent, t.categoryTotals, t.excluded, recent, budgets, count, bits).copy(
+                transfers = t.transfers,
                 captureIssueSince = bits.status.issueSince.takeIf { bits.status.overall == CaptureStatus.DISCONNECTED },
                 notice = notice,
             )
@@ -227,34 +245,30 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
 
     private fun breakdown(totals: List<CategoryTotal>, spent: Long, budgets: List<BudgetEntity>): List<CategoryBar> {
         val overall = budgets.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor
-        return totals.groupBy { it.category ?: Categories.OTHER }
-            .mapValues { (_, rows) -> rows.sumOf { it.totalMinor } }
-            .filterValues { it > 0 }
-            .entries.sortedByDescending { it.value }
-            .map { (name, amount) ->
-                val own = budgets.firstOrNull { it.category == name }?.amountMinor
-                val over = BudgetStatus.overBy(amount, own, spent, overall)
-                CategoryBar(name, amount, BudgetStatus.isNearLimit(amount, own, spent, overall) && over == null, own, over)
-            }
+        return capCategories(totals).map { (name, amount, grouped) ->
+            // A grouped "Other" row mixes several categories, so it has no single budget to show or edit.
+            val own = if (grouped) null else budgets.firstOrNull { it.category == name }?.amountMinor
+            val over = if (grouped) null else BudgetStatus.overBy(amount, own, spent, overall)
+            CategoryBar(name, amount, !grouped && BudgetStatus.isNearLimit(amount, own, spent, overall) && over == null, own, over, grouped)
+        }
     }
 
-    /** The three biggest categories; the rest are on Insights. Missing categories count as Other. */
+    /** At most five categories plus Other (IR11); everything else is on Insights. Missing categories count as Other. */
     private fun topCategories(totals: List<CategoryTotal>, spent: Long, budgets: List<BudgetEntity>): List<CategoryRowData> {
         val overall = budgets.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor
-        val byName = totals
-            .groupBy { it.category ?: Categories.OTHER }
-            .mapValues { (_, rows) -> rows.sumOf { it.totalMinor } }
-            .filterValues { it > 0 }
-        return byName.entries.sortedByDescending { it.value }.take(TOP_CATEGORIES).map { (name, amount) ->
-            val own = budgets.firstOrNull { it.category == name }?.amountMinor
-            val over = BudgetStatus.overBy(amount, own, spent, overall)
-            CategoryRowData(name, amount, if (spent > 0) amount.toFloat() / spent else 0f, BudgetStatus.isNearLimit(amount, own, spent, overall) && over == null, over)
+        return capCategories(totals).map { (name, amount, grouped) ->
+            val own = if (grouped) null else budgets.firstOrNull { it.category == name }?.amountMinor
+            val over = if (grouped) null else BudgetStatus.overBy(amount, own, spent, overall)
+            CategoryRowData(name, amount, if (spent > 0) amount.toFloat() / spent else 0f, !grouped && BudgetStatus.isNearLimit(amount, own, spent, overall) && over == null, over)
         }
     }
 
     companion object {
         private const val RECENT_LIMIT = 5
-        private const val TOP_CATEGORIES = 3
+
+        /** The five biggest categories, then one "Other" row (IR11). See [CategoryCap]. */
+        private fun capCategories(totals: List<CategoryTotal>) =
+            com.example.hisaab.data.insights.CategoryCap.cap(totals.map { it.category to it.totalMinor })
         private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
         private const val DUPLICATE_WINDOW_MILLIS = 7 * DAY_MILLIS
     }

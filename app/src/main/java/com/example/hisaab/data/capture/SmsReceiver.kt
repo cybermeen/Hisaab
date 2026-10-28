@@ -19,12 +19,15 @@ class SmsReceiver : BroadcastReceiver() {
         val pending = goAsync()
 
         // A long message arrives as several parts from the same sender: join them before parsing.
+        // The network timestamp identifies the message; the inbox stores the same value as DATE_SENT, so a later
+        // catch-up recognises it instead of saving it a second time (NFR4).
+        val receivedAt = System.currentTimeMillis()
         val messages = parts.groupBy { it.originatingAddress }
             .map { (address, pieces) -> Triple(address, pieces.joinToString("") { it.messageBody ?: "" }, pieces.first().timestampMillis) }
 
         app.applicationScope.launch {
             try {
-                messages.forEach { (address, body, time) -> app.captureEngine.onSms(address, body, time) }
+                messages.forEach { (address, body, sentAt) -> app.captureEngine.onSms(address, body, receivedAt, sentAt = sentAt) }
             } finally {
                 pending.finish()
             }

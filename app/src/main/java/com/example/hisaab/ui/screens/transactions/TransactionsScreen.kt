@@ -121,7 +121,7 @@ fun TransactionsScreen(
                     }
                     if (state.needsReviewCount > 0) {
                         Spacer(Modifier.height(4.dp))
-                        ActionBanner("${state.needsReviewCount} to review, not counted yet", onReviewClick)
+                        ActionBanner("${state.needsReviewCount} to review · ${formatMoney(state.needsReviewMinor)} not counted", onReviewClick)
                     }
                     Spacer(Modifier.height(4.dp))
                 }

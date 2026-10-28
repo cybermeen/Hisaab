@@ -142,6 +142,9 @@ object InsightsEngine {
                 "${Money.format(current.largestMinor)}${current.largestMerchant?.let { " at $it" } ?: ""} is the largest single payment this month.",
             )
         }
-        return out
+        // FR15 asks for four to six insights; the most important rules come first, so keep the first six.
+        return out.take(MAX_INSIGHTS)
     }
+
+    const val MAX_INSIGHTS = 6
 }

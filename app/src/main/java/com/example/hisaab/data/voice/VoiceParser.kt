@@ -40,10 +40,28 @@ object VoiceParser {
         "fifteen" to 15, "sixteen" to 16, "seventeen" to 17, "eighteen" to 18, "nineteen" to 19,
         "twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60, "seventy" to 70, "eighty" to 80, "ninety" to 90,
     )
-    private val multipliers = mapOf("hundred" to 100.0, "thousand" to 1_000.0, "k" to 1_000.0, "lakh" to 100_000.0, "lac" to 100_000.0)
-    private val breakWords = setOf("next", "then", "also")
-    private val currencyWords = setOf("rs", "rupee", "rupees", "pkr")
-    private val fillers = setOf("for", "on", "at", "to", "from", "paid", "spent", "spend", "the", "a", "an", "of", "i", "my", "bought", "buy", "got", "was", "in", "with", "cost")
+    private val multipliers = mapOf(
+        "hundred" to 100.0, "thousand" to 1_000.0, "k" to 1_000.0, "lakh" to 100_000.0, "lac" to 100_000.0,
+        // Roman Urdu, as the speech service writes it for mixed Urdu-English speech (NFR7).
+        "sau" to 100.0, "hazar" to 1_000.0, "hazaar" to 1_000.0,
+    )
+
+    /** Roman Urdu number words: "do hazar paanch sau" is 2,500 (NFR7). */
+    private val urduUnits = mapOf(
+        "ek" to 1, "do" to 2, "teen" to 3, "char" to 4, "chaar" to 4, "panch" to 5, "paanch" to 5, "chay" to 6, "chhe" to 6, "che" to 6,
+        "saat" to 7, "aath" to 8, "nau" to 9, "das" to 10, "gyarah" to 11, "barah" to 12, "pandrah" to 15, "bees" to 20, "pachees" to 25,
+        "tees" to 30, "chalees" to 40, "pachas" to 50, "pachaas" to 50, "sattar" to 70, "assi" to 80, "nabbe" to 90,
+    )
+
+    /** Also ordinary English words, so they only count as numbers right before "sau", "hazar" or "rupay". */
+    private val ambiguousUrdu = setOf("do", "teen", "char")
+    private val breakWords = setOf("next", "then", "also", "phir")
+    private val currencyWords = setOf("rs", "rupee", "rupees", "pkr", "rupay", "rupaye", "rupaiye")
+    private val fillers = setOf(
+        "for", "on", "at", "to", "from", "paid", "spent", "spend", "the", "a", "an", "of", "i", "my", "bought", "buy", "got", "was", "in", "with", "cost",
+        // Roman Urdu joining words: "Imtiaz pe 500 kharch kiye".
+        "ka", "ki", "ke", "pe", "par", "ko", "se", "liye", "diye", "kiye", "kharch", "kharcha", "kharche",
+    )
     private val clockWords = setOf("am", "pm")
     private const val AGO_PREFIX = "ago#"
     private const val TIME_PREFIX = "time#"
@@ -140,8 +158,9 @@ object VoiceParser {
                 when {
                     word == "day" && w.getOrNull(i + 1) == "before" && w.getOrNull(i + 2) == "yesterday" -> { daysAgo = 2; i += 3; continue }
                     word == "week" && w.getOrNull(i + 1) == "ago" -> { daysAgo = 7; i += 2; continue }
-                    word == "yesterday" -> daysAgo = 1
-                    word == "today" || word == "last" -> {}
+                    word == "yesterday" || word == "kal" -> daysAgo = 1
+                    word == "parson" || word == "parsoon" -> daysAgo = 2
+                    word == "today" || word == "last" || word == "aaj" -> {}
                     word.startsWith(TIME_PREFIX) -> minutes = word.removePrefix(TIME_PREFIX).toIntOrNull()
                     word.startsWith(AGO_PREFIX) -> daysAgo = word.removePrefix(AGO_PREFIX).toIntOrNull() ?: 0
                     word in weekdays -> daysAgo = (todayDayOfWeek - weekdays.getValue(word) + 7) % 7
@@ -226,7 +245,8 @@ object VoiceParser {
                 i += used
                 continue
             }
-            val startsNumber = token[0].isDigit() || token in units || token in multipliers.keys - "k"
+            val startsNumber = token[0].isDigit() || token in units || token in multipliers.keys - "k" ||
+                isUrduNumber(token, raw.getOrNull(i + 1))
             if (!startsNumber) {
                 out += when {
                     token in currencyWords -> { i++; continue }
@@ -250,6 +270,7 @@ object VoiceParser {
                     ':' in t -> false
                     digit -> j == i || lastWasMultiplier
                     t in units -> true
+                    t in urduUnits -> (j == i && isUrduNumber(t, raw.getOrNull(j + 1))) || (lastWasMultiplier && isUrduNumber(t, raw.getOrNull(j + 1)))
                     t in multipliers -> j > i || t != "k"
                     t == "and" -> lastWasMultiplier && j + 1 < raw.size && (raw[j + 1] in units || raw[j + 1][0].isDigit())
                     else -> false
@@ -258,6 +279,7 @@ object VoiceParser {
                 when {
                     digit -> { current += t.toDouble(); lastWasMultiplier = false }
                     t in units -> { current += units.getValue(t); lastWasMultiplier = false }
+                    t in urduUnits -> { current += urduUnits.getValue(t); lastWasMultiplier = false }
                     t == "and" -> {}
                     else -> {
                         val m = multipliers.getValue(t)
@@ -298,5 +320,12 @@ object VoiceParser {
             i += consumed.coerceAtLeast(1)
         }
         return out
+    }
+
+    /** An Urdu number word counts as a number unless it is also an English word and nothing money-like follows it. */
+    private fun isUrduNumber(token: String, next: String?): Boolean {
+        if (token !in urduUnits) return false
+        if (token !in ambiguousUrdu) return true
+        return next != null && (next in multipliers.keys - "k" || next in currencyWords)
     }
 }

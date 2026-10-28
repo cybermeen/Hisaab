@@ -49,7 +49,7 @@ object MessageParser {
         RegexOption.IGNORE_CASE,
     )
     private val merchantPattern = Regex(
-        """\b(?:at|to|from|@)\s+([A-Za-z0-9][A-Za-z0-9 &'*._#\-]{1,40}?)(?=\s+(?:on|for|via|using|with|dated|ref|txn|trx|id|bal|balance|avl|available|successful|successfully|has|have|was|is|completed|approved|declined|from|at)\b|[.,;:\n]|$)""",
+        """\b(?:at|to|from|@)\s+([A-Za-z0-9][A-Za-z0-9 &'*._#\-]{1,40}?)(?=\s+(?:on|for|via|using|with|dated|ref|txn|trx|id|bal|balance|avl|available|successful|successfully|has|have|was|is|completed|approved|declined|from|at|in|into)\b|[.,;:\n]|$)""",
         RegexOption.IGNORE_CASE,
     )
     private val notMerchant = Regex("""^(your|you|account|a/c|ac|acct|card|wallet|bank|ending|xxxx|\d+)\b""", RegexOption.IGNORE_CASE)
@@ -124,12 +124,12 @@ object MessageParser {
         return null
     }
 
-    /** "IMTIAZ SUPER MARKET" -> "Imtiaz Super Market"; names with * or digits (KEENU*4471) stay as sent. */
+    /** "IMTIAZ SUPER MARKET" -> "Imtiaz Super Market"; short acronyms (HBL, KFC) and names with * or digits (KEENU*4471) stay as sent. */
     private fun tidy(raw: String): String {
         val collapsed = raw.replace(Regex("\\s+"), " ")
         if (collapsed.any { it == '*' || it == '#' } || collapsed != collapsed.uppercase()) return collapsed
         return collapsed.split(' ').joinToString(" ") { word ->
-            if (word.any { it.isDigit() }) word else word.lowercase().replaceFirstChar { it.uppercase() }
+            if (word.any { it.isDigit() } || word.length <= 3) word else word.lowercase().replaceFirstChar { it.uppercase() }
         }
     }
 }

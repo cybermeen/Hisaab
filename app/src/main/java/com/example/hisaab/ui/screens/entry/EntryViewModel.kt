@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.hisaab.HisaabApplication
 import com.example.hisaab.data.capture.SourceCatalog
 import com.example.hisaab.data.model.Categories
+import com.example.hisaab.data.model.Channel
 import com.example.hisaab.data.model.SourceEntity
 import com.example.hisaab.data.model.SourceType
 import com.example.hisaab.data.model.TransactionEntity
@@ -27,7 +28,7 @@ class EntryViewModel(
     prefill: Prefill? = null,
 ) : ViewModel() {
     /** What was understood from a message that could not be fully read (7.2 case 2). */
-    data class Prefill(val amountMinor: Long?, val merchant: String?, val at: Long?, val sourceId: String?)
+    data class Prefill(val amountMinor: Long?, val merchant: String?, val at: Long?, val sourceId: String?, val note: String? = null)
 
     /** What the user typed, as plain digits with at most one point and two decimals ("450", "12.5"). */
     var amountText by mutableStateOf("")
@@ -37,6 +38,8 @@ class EntryViewModel(
     var occurredAt by mutableStateOf(System.currentTimeMillis())
         private set
     var note by mutableStateOf("")
+    /** Who was paid. Editable on every record, including captured ones whose merchant was misread (FR11). */
+    var merchant by mutableStateOf("")
     var sourceId by mutableStateOf(SourceCatalog.CASH_ID)
         private set
     /** Only true after the user pressed Save once, so the hint does not nag while they are still typing. */
@@ -49,6 +52,15 @@ class EntryViewModel(
 
     val isEditing get() = editingId != null
 
+    /** True when editing a record that came from an SMS or notification rather than from the user. */
+    var editingCaptured by mutableStateOf(false)
+        private set
+
+    /** Most recently used categories first, for the category grid (IR8). */
+    val recentCategories = app.database.transactionDao().observeRecentCategories()
+        .map { it.distinct() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val sources = app.database.sourceDao().observeAll()
         .map { list -> list.filter { it.enabled || it.type == SourceType.CASH }.ifEmpty { listOf(SourceEntity("cash", "Cash", SourceType.CASH, null)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), listOf(SourceEntity("cash", "Cash", SourceType.CASH, null)))
@@ -56,7 +68,8 @@ class EntryViewModel(
     init {
         if (prefill != null) {
             prefill.amountMinor?.let { amountText = Money.toInput(it) }
-            prefill.merchant?.let { note = it }
+            prefill.merchant?.let { merchant = it }
+            prefill.note?.let { note = it }
             prefill.at?.let { occurredAt = it }
             prefill.sourceId?.let { sourceId = it }
             // The same offline categoriser the capture engine uses, so a known merchant arrives with its category.
@@ -75,7 +88,9 @@ class EntryViewModel(
                     category = t.category
                     occurredAt = t.occurredAt
                     note = t.note
+                    merchant = t.merchant
                     sourceId = t.sourceId
+                    editingCaptured = t.channel == Channel.SMS || t.channel == Channel.NOTIFICATION
                 }
             }
         }
@@ -119,14 +134,21 @@ class EntryViewModel(
             return
         }
         saved = true
-        viewModelScope.launch(Dispatchers.IO) {
+        // The screen closes as soon as Save is pressed; the app scope outlives this ViewModel so the save always finishes.
+        app.applicationScope.launch {
             val repo = app.repository
             val before = original
             if (before != null) {
-                val token = repo.applyEdit(before, before.copy(amountMinor = minor, category = chosen, note = note.trim(), occurredAt = occurredAt, sourceId = sourceId))
+                val token = repo.applyEdit(
+                    before,
+                    before.copy(
+                        amountMinor = minor, category = chosen, note = note.trim(), occurredAt = occurredAt, sourceId = sourceId,
+                        merchant = merchant.trim().ifEmpty { before.merchant },
+                    ),
+                )
                 app.undo.show("Changes saved", token)
             } else {
-                val (_, token) = repo.addManual(minor, chosen, note.trim(), occurredAt, sourceId)
+                val (_, token) = repo.addManual(minor, chosen, note.trim(), occurredAt, sourceId, merchant.trim())
                 app.undo.show("${Money.format(minor)} saved to $chosen", token)
             }
         }

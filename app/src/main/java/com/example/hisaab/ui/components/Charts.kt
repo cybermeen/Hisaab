@@ -56,6 +56,8 @@ data class CategoryBar(
     val budgetMinor: Long? = null,
     /** How far past the limit, when it is past it. */
     val overMinor: Long? = null,
+    /** True for the "Other" row that also holds the smaller categories (IR11). */
+    val grouped: Boolean = false,
 )
 
 /** Spending on one day of the month, for the line chart. */
@@ -109,7 +111,7 @@ fun CategoryBars(bars: List<CategoryBar>, modifier: Modifier = Modifier, onClick
             }
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp)
-                    .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Set ${bar.name} budget") { onClick(bar) } else Modifier)
+                    .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = if (bar.grouped) "See every category" else "Set ${bar.name} budget") { onClick(bar) } else Modifier)
                     .semantics(mergeDescendants = true) {
                         contentDescription = "${bar.name}, $amount" + budgetText + (if (bar.overMinor == 0L) ", limit reached" else overText?.let { ", over budget by $it" } ?: if (bar.nearLimit) ", close to the budget limit" else "")
                     },

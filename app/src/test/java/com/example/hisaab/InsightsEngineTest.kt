@@ -71,4 +71,20 @@ class InsightsEngineTest {
         )
         assertEquals(4, all.size)
     }
+
+    @Test fun neverMoreThanSixInsights() {
+        // FR15: four to six insights. Every rule fires here, which would otherwise give eight cards.
+        val current = MonthFigures(3_000_000, mapOf("Food" to 1_500_000L, "Bills" to 900_000L), 900_000, "K-Electric")
+        val previous = MonthFigures(1_000_000, mapOf("Food" to 500_000L, "Bills" to 500_000L))
+        val recurring = listOf(
+            com.example.hisaab.data.insights.Recurring("Netflix", 120_000, 3),
+            com.example.hisaab.data.insights.Recurring("Jazz", 90_000, 4),
+        )
+        val spikes = listOf(
+            com.example.hisaab.data.insights.Spike("Food", 600_000, 200_000),
+            com.example.hisaab.data.insights.Spike("Bills", 500_000, 100_000),
+        )
+        val result = InsightsEngine.build(current, previous, 2_500_000, 15, 30, recurring, spikes)
+        assertEquals(InsightsEngine.MAX_INSIGHTS, result.size)
+    }
 }

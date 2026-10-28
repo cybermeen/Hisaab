@@ -106,6 +106,10 @@ class TransactionRepository(
     suspend fun confirm(txn: TransactionEntity): UndoToken =
         applyEdit(txn, txn.copy(status = TxnStatus.CONFIRMED, reviewReason = null))
 
+    /** Deleting an entry the user made: a soft delete, so the edit history stays and Undo can bring it back (IR4). */
+    suspend fun delete(txn: TransactionEntity): UndoToken =
+        applyEdit(txn, txn.copy(status = TxnStatus.DELETED, reviewReason = null))
+
     /** "Not mine": kept in the database but out of every total. */
     suspend fun reject(txn: TransactionEntity): UndoToken =
         applyEdit(txn, txn.copy(status = TxnStatus.REJECTED, reviewReason = null))

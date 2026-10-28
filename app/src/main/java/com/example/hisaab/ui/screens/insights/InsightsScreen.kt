@@ -96,6 +96,9 @@ data class InsightsUiState(
     val categories: List<CategoryBar> = emptyList(),
     val daily: List<DayPoint> = emptyList(),
     val insights: List<Insight> = emptyList(),
+    /** Items still waiting in Review this month: not in the total above, so the total says so (IR2). */
+    val excludedCount: Int = 0,
+    val excludedMinor: Long = 0,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -127,11 +130,14 @@ class InsightsViewModel(app: HisaabApplication) : ViewModel() {
                 .map { (day, list) -> DayPoint(day, list.sumOf { it.amountMinor }) }
                 .sortedBy { it.day }
             val current = MonthFigures(spent, byCategory, largest?.amountMinor ?: 0, largest?.merchant)
+            val waiting = rows.filter { it.status == TxnStatus.UNCLEAR || it.status == TxnStatus.POSSIBLE_DUPLICATE }
             InsightsUiState(
                 loading = false,
                 month = month,
                 spentMinor = spent,
                 budgetMinor = overall,
+                excludedCount = waiting.size,
+                excludedMinor = waiting.sumOf { it.amountMinor },
                 daily = daily,
                 categories = byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { (name, amount) ->
                     val own = budgets.firstOrNull { it.category == name }?.amountMinor
@@ -211,6 +217,12 @@ private fun SpentCard(state: InsightsUiState, onClick: () -> Unit) {
                     )
                 } else {
                     Text("No budget set", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
+                }
+                if (state.excludedCount > 0) {
+                    Text(
+                        "${formatMoney(state.excludedMinor)} in ${state.excludedCount} item${if (state.excludedCount == 1) "" else "s"} waiting for review, not counted",
+                        style = MaterialTheme.typography.bodySmall, color = com.example.hisaab.ui.theme.Amber,
+                    )
                 }
                 Text(if (budget != null) "Tap to edit budget" else "Tap to set a budget", style = MaterialTheme.typography.labelMedium, color = Teal)
             }

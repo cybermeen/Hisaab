@@ -34,12 +34,19 @@ import com.example.hisaab.ui.theme.InkNavy
 import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.ui.theme.TealTint
 
-/** The icon-over-label category grid used by the entry form and the review cards: main categories, then "More". */
+/**
+ * The icon-over-label category grid used by the entry form and the review cards: main categories, then "More".
+ * With [recent] (newest first), the categories the user picked lately come first, up to five, so the usual choice
+ * is visible without opening "More" (IR8: recognition rather than recall).
+ */
 @Composable
-fun CategoryPicker(selected: String?, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
-    var moreOpen by remember { mutableStateOf(selected in Categories.more) }
+fun CategoryPicker(selected: String?, onPick: (String) -> Unit, modifier: Modifier = Modifier, recent: List<String> = emptyList()) {
+    val primary = if (recent.isEmpty()) Categories.main
+    else (recent.filter { it in Categories.all } + Categories.main).distinct().take(5)
+    val extra = Categories.all - primary.toSet()
+    var moreOpen by remember { mutableStateOf(selected in extra) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        (Categories.main.map { it as String? } + listOf(null)).chunked(3).forEach { rowItems ->
+        (primary.map { it as String? } + listOf(null)).chunked(3).forEach { rowItems ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 rowItems.forEach { c ->
                     if (c == null) CategoryTile("More", Icons.Outlined.MoreHoriz, moreOpen, Modifier.weight(1f), "Show more categories") { moreOpen = !moreOpen }
@@ -49,7 +56,7 @@ fun CategoryPicker(selected: String?, onPick: (String) -> Unit, modifier: Modifi
             }
         }
         if (moreOpen) {
-            Categories.more.chunked(3).forEach { rowItems ->
+            extra.chunked(3).forEach { rowItems ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowItems.forEach { c -> CategoryTile(c, categoryStyle(c).icon, selected == c, Modifier.weight(1f), "Choose $c") { onPick(c) } }
                     repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }

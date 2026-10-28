@@ -333,15 +333,17 @@ private fun TotalCard(state: HomeUiState, onBudgetClick: () -> Unit, onClick: ()
             }
             Spacer(Modifier.height(8.dp))
             val percent = if (budget > 0) (state.spentMinor * 100 / budget).toInt() else 0
+            val daysLeft = (state.daysInMonth - state.dayOfMonth).coerceAtLeast(0)
+            val leftText = if (state.isCurrentMonth) " · $daysLeft day${if (daysLeft == 1) "" else "s"} left" else ""
             if (over) {
                 // A warning icon, bold words and a striped bar: three signals that do not rely on colour.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = OverBudgetRedOnDark, modifier = Modifier.size(20.dp))
-                    Text("Over budget by ${formatMoney(state.spentMinor - budget)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Over budget by ${formatMoney(state.spentMinor - budget)}$leftText", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Day ${state.dayOfMonth} of ${state.daysInMonth} · $percent% spent", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                    Text("Day ${state.dayOfMonth} of ${state.daysInMonth}$leftText · $percent% spent", style = MaterialTheme.typography.bodySmall, color = Color.White)
                     Text("Budget pace", style = MaterialTheme.typography.bodySmall, color = Color.White)
                 }
             }

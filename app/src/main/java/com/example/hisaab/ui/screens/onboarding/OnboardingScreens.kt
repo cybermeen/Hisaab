@@ -494,6 +494,8 @@ fun NotificationAccessScreen(onBack: () -> Unit, onNext: () -> Unit, onPrivacy: 
             Text("Grant opens Android settings. Turn on access for Hisaab.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             Spacer(Modifier.height(8.dp))
             InfoBox("Switch greyed out? Open app info, tap ⋮, choose Allow restricted settings, then try again.")
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Open app info", onClick = { context.openAppInfo() })
         }
     }
 }

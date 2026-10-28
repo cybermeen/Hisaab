@@ -107,6 +107,38 @@ class CaptureTest {
     }
 
     @Test
+    fun catchUpDoesNotSaveAMessageAlreadyCapturedLive() = runBlocking {
+        // Live: the receiver saw it. Catch-up then finds the same SMS in the inbox; on some phones the inbox has no
+        // network timestamp, so the fingerprint differs and only the replay guard can recognise it (NFR4).
+        assertEquals(CaptureResult.SAVED, send(hbl, "PKR 450 spent at Imtiaz on card.", at = now, seed = "sms-sent:1"))
+        val catchUpStarted = System.currentTimeMillis() + 1
+        assertEquals(
+            CaptureResult.REPLAY,
+            processor.process(hbl, "PKR 450 spent at Imtiaz on card.", now + 3_000, "sms-recv:2", replayGuardBefore = catchUpStarted),
+        )
+        assertEquals(1, db.transactionDao().count())
+    }
+
+    @Test
+    fun catchUpStillSavesAMessageThatWasMissed() = runBlocking {
+        val catchUpStarted = System.currentTimeMillis()
+        assertEquals(
+            CaptureResult.SAVED,
+            processor.process(hbl, "PKR 450 spent at Imtiaz on card.", now - 3_600_000, "sms-sent:3", replayGuardBefore = catchUpStarted),
+        )
+        assertEquals(1, db.transactionDao().count())
+    }
+
+    @Test
+    fun liveAndInboxSeedsMatchForTheSameSms() {
+        // The receiver passes SmsMessage.timestampMillis; the inbox stores the same value as DATE_SENT, sometimes without milliseconds.
+        assertEquals(
+            com.example.hisaab.data.capture.CaptureEngine.smsSeed(1_761_633_005_123L, 1L),
+            com.example.hisaab.data.capture.CaptureEngine.smsSeed(1_761_633_005_000L, 2L),
+        )
+    }
+
+    @Test
     fun otpAndPromotionsAreNotStored() = runBlocking {
         assertEquals(CaptureResult.IGNORED, send(hbl, "Your OTP is 482913. Do not share it."))
         assertEquals(CaptureResult.IGNORED, send(hbl, "Win big with 20% off. Click http://x.example", seed = "b"))

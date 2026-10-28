@@ -10,3 +10,7 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# SQLCipher is called from native code (JNI); its classes and members must keep their names (NFR3).
+-keep class net.zetetic.database.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }

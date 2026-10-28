@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import android.net.Uri
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -143,7 +144,13 @@ fun HisaabApp(openTarget: String? = null, onOpenHandled: () -> Unit = {}) {
     }
 
     // Permissions can change in Android's settings while Hisaab is in the background; check again on return.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { app.captureMonitor.refresh() }
+    // Also read any bank SMS that arrived while Android had stopped the app (NFR5). Replays are recognised and skipped.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        app.captureMonitor.refresh()
+        if (app.settings.onboardingComplete.value) {
+            app.applicationScope.launch { runCatching { app.captureEngine.catchUp() } }
+        }
+    }
 
     // Screens with the dark title bar extend it under the status bar; Home and setup stay light.
     val route = currentDestination?.route
@@ -220,6 +227,7 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
             onContinue = { hasBank, hasWallet ->
                 nav.navigate(if (hasBank) Routes.SMS else if (hasWallet) Routes.NOTIFICATIONS else Routes.BACKGROUND)
             },
+            onCashOnly = { nav.navigate(TopLevelDestination.Home.route) { popUpTo(0) } },
         )
     }
     composable(Routes.SMS) {
@@ -283,7 +291,15 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
     }
     composable(Routes.CAPTURE_HEALTH) { CaptureHealthScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.RULES) { RulesScreen(onBack = { nav.popBackStack() }) }
-    composable(Routes.VOICE) { VoiceScreen(onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() }) }
+    composable(Routes.VOICE) {
+        VoiceScreen(
+            onDone = { nav.popBackStack() },
+            onBack = { nav.popBackStack() },
+            onOpenForm = { amount, merchant ->
+                nav.navigate(Routes.entry(prefill = UnreadableInfo("cash", "Cash", amount, merchant, null))) { popUpTo(Routes.VOICE) { inclusive = true } }
+            },
+        )
+    }
     composable(Routes.BUDGET, arguments = listOf(navArgument("month") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
         BudgetScreen(monthKey = entry.arguments?.getString("month"), onBack = { nav.popBackStack() })
     }
