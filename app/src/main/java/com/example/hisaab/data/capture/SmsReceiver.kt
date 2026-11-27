@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Woken by Android for every incoming SMS, even when the app is not running, so capture recovers on its
- * own after the system stops the app (NFR5). Messages from senders the user did not pick are dropped unread.
+ * own after the system stops the app (NFR5). Messages from people's phone numbers are dropped unread.
  */
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

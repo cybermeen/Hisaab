@@ -9,7 +9,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,10 +35,8 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.AlertDialog
@@ -72,7 +69,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hisaab.data.capture.CaptureMonitor
-import com.example.hisaab.data.capture.SourceCatalog
 import com.example.hisaab.data.model.SourceType
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -82,7 +78,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.hisaab.HisaabApplication
 import com.example.hisaab.ui.components.AppIcons
 import com.example.hisaab.ui.components.Card
-import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.components.InfoBox
 import com.example.hisaab.ui.components.PillKind
 import com.example.hisaab.ui.components.PrimaryButton
@@ -102,7 +97,7 @@ import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.ui.theme.TealTint
 import com.example.hisaab.ui.theme.TrackGrey
 
-private const val TOTAL_STEPS = 6
+private const val TOTAL_STEPS = 5
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -118,7 +113,7 @@ private fun Context.openNotificationAccess() = startActivity(
     Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 )
 
-/** The frame every onboarding step shares: logo and step label, six progress segments, then the step. */
+/** The frame every onboarding step shares: logo and step label, five progress segments, then the step. */
 @Composable
 private fun OnboardingFrame(
     step: Int,
@@ -185,7 +180,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit, vm: OnboardingViewModel = onboarding
     // Starting over (for example after "Delete all data") must not show an old selection.
     LaunchedEffect(Unit) { vm.reload() }
     OnboardingFrame(
-        step = 1, label = "Welcome · 1/6", onBack = null,
+        step = 1, label = "Welcome · 1/5", onBack = null,
         title = "Your spending, recorded without typing.",
         subtitle = "No bank login. No account.",
         buttons = {
@@ -204,7 +199,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit, vm: OnboardingViewModel = onboarding
         ) {
             Text("How it works", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Pick your sources, allow access, then review anything unclear. Add cash yourself.",
+                "Allow access, then review anything unclear. Add cash yourself.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -221,8 +216,8 @@ fun WelcomeScreen(onGetStarted: () -> Unit, vm: OnboardingViewModel = onboarding
             title = { Text("How Hisaab works") },
             text = {
                 Text(
-                    "1. You pick the banks and wallets you use.\n" +
-                        "2. Hisaab reads only their messages, on this phone.\n" +
+                    "1. Hisaab finds bank SMS and wallet alerts on its own. Messages from people are never read.\n" +
+                        "2. An AI reader picks out the amount, who was paid and a category. Account and phone numbers are hidden first.\n" +
                         "3. Clear ones are recorded. Unclear ones wait for you and are not counted.\n" +
                         "4. You add cash yourself.",
                 )
@@ -245,102 +240,6 @@ private fun Bullet(icon: ImageVector, text: String) {
     }
 }
 
-// ---------------------------------------------------------------- S2 Sources
-
-@Composable
-fun SourcesScreen(
-    onBack: () -> Unit,
-    onContinue: (hasBank: Boolean, hasWallet: Boolean) -> Unit,
-    onCashOnly: () -> Unit = {},
-    vm: OnboardingViewModel = onboardingViewModel(),
-) {
-    val selected by vm.selected.collectAsStateWithLifecycle()
-    val query by vm.query.collectAsStateWithLifecycle()
-    val shown = SourceCatalog.all.filter { it.name.contains(query.trim(), ignoreCase = true) }
-    val ready = selected.isNotEmpty()
-
-    OnboardingFrame(
-        step = 2, label = "Sources · 2/6", onBack = onBack,
-        title = "Choose your sources",
-        subtitle = "Select your banks and wallets. Only these are read.",
-        buttons = {
-            PrimaryButton("Continue", enabled = ready, onClick = { vm.saveSources { onContinue(vm.hasBank, vm.hasWallet) } })
-            // Skipping capture entirely still leaves a working app for cash (Flow C).
-            if (!ready) SecondaryButton("Use cash only for now", onClick = { vm.useCashOnly(onCashOnly) })
-        },
-    ) {
-        HisaabTextField(query, vm::setQuery, "Search banks or wallets", leading = Icons.Outlined.Search, filled = false)
-        Spacer(Modifier.height(12.dp))
-        Card {
-            shown.forEachIndexed { index, source ->
-                SourceRow(source.name, source.channelLabel, checked = source.id in selected, onToggle = { vm.toggle(source.id) })
-                if (index < shown.lastIndex) HorizontalDivider(color = PanelBlue)
-            }
-            if (shown.isEmpty()) Text("No bank or wallet matches \"$query\".", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-            if (query.isBlank()) {
-                HorizontalDivider(color = PanelBlue)
-                Row(
-                    modifier = Modifier.fillMaxWidth().background(TealTint).heightIn(min = 56.dp).padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    CheckBox(checked = true)
-                    Column(Modifier.weight(1f)) {
-                        Text("Cash", style = MaterialTheme.typography.titleMedium)
-                        Text("Always available · cannot be unchecked", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                    }
-                    Icon(Icons.Outlined.Lock, "Cash is always on", tint = Teal, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(if (ready) Icons.Outlined.CheckCircle else Icons.Outlined.Info, null, tint = if (ready) GreenText else InkMuted, modifier = Modifier.size(18.dp))
-            Text(
-                if (ready) "${selected.size} digital source${if (selected.size == 1) "" else "s"} selected. Cash is always on."
-                else "Pick at least one bank or wallet to continue.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("Cash is manual entry, not a digital source.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-    }
-}
-
-@Composable
-private fun SourceRow(name: String, channel: String, checked: Boolean, onToggle: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(if (checked) TealTint else androidx.compose.ui.graphics.Color.Transparent)
-            .heightIn(min = 56.dp)
-            .clickable(role = Role.Checkbox, onClickLabel = if (checked) "Remove $name" else "Select $name", onClick = onToggle)
-            .padding(horizontal = 16.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "$name, $channel, ${if (checked) "selected" else "not selected"}" },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        CheckBox(checked)
-        Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Text(channel, style = MaterialTheme.typography.bodySmall, color = InkMuted)
-    }
-}
-
-@Composable
-private fun CheckBox(checked: Boolean) {
-    Box(
-        modifier = Modifier
-            .size(24.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (checked) Teal else androidx.compose.ui.graphics.Color.White)
-            .border(2.dp, if (checked) Teal else androidx.compose.ui.graphics.Color(0xFFB8C4D2), RoundedCornerShape(6.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (checked) Icon(Icons.Filled.Check, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp))
-    }
-}
-
 // ---------------------------------------------------------------- S3 SMS permission
 
 @Composable
@@ -358,13 +257,12 @@ fun SmsPermissionScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingVi
             CaptureMonitor.SMS_PERMISSIONS.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
     }
     val granted = permissions.smsGranted
-    val banks = vm.selectedDefinitions.filter { it.type == SourceType.BANK }
-    val wallets = vm.selectedDefinitions.filter { it.type == SourceType.WALLET }
+    val wallets = vm.wallets
 
     OnboardingFrame(
-        step = 3, label = "SMS · 3/6", onBack = onBack,
+        step = 2, label = "SMS · 2/5", onBack = onBack,
         title = "Read bank SMS",
-        subtitle = "Only messages from your selected senders are read.",
+        subtitle = "Only bank and wallet alerts are read. Messages from people are skipped.",
         buttons = {
             if (granted) {
                 PrimaryButton("Continue", onClick = onNext)
@@ -386,11 +284,11 @@ fun SmsPermissionScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingVi
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Outlined.Sms, null, tint = InkNavy, modifier = Modifier.size(20.dp))
-                    Text("${banks.joinToString(" · ") { it.name }} · selected bank sender", style = MaterialTheme.typography.titleMedium)
+                    Text("All bank senders · found automatically", style = MaterialTheme.typography.titleMedium)
                 }
                 if (wallets.isNotEmpty()) {
                     Text(
-                        "${wallets.joinToString(" and ") { it.name }} use notification access next.",
+                        "${wallets.joinToString(", ") { it.name }} use notification access next.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkMuted,
                     )
@@ -414,7 +312,7 @@ fun SmsPermissionScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingVi
         Spacer(Modifier.height(16.dp))
         WhatWeDontDo(listOf("No personal chats", "No OTP storage", "No sending messages"))
         Spacer(Modifier.height(12.dp))
-        if (granted) InfoBox("SMS access allowed. Only your selected senders are read.", icon = Icons.Outlined.CheckCircle, tint = GreenText, background = GreenSoft)
+        if (granted) InfoBox("SMS access allowed. Only bank and wallet alerts are read.", icon = Icons.Outlined.CheckCircle, tint = GreenText, background = GreenSoft)
         else InfoBox("Android will ask for SMS access. You can skip and add by hand.")
     }
 }
@@ -449,10 +347,10 @@ fun NotificationAccessScreen(onBack: () -> Unit, onNext: () -> Unit, onPrivacy: 
     val permissions by vm.permissions.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshPermissions() }
     val granted = permissions.notificationAccessGranted
-    val wallets = vm.selectedDefinitions.filter { it.type == SourceType.WALLET }
+    val wallets = vm.wallets
 
     OnboardingFrame(
-        step = 4, label = "Notifications · 4/6", onBack = onBack,
+        step = 3, label = "Notifications · 3/5", onBack = onBack,
         title = "Read wallet alerts",
         subtitle = "Turn on notification access in Android settings to read wallet alerts.",
         buttons = {
@@ -470,14 +368,14 @@ fun NotificationAccessScreen(onBack: () -> Unit, onNext: () -> Unit, onPrivacy: 
         Card {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Outlined.Notifications, null, tint = InkNavy, modifier = Modifier.size(20.dp))
-                Text(wallets.joinToString(" · ") { it.name }.ifEmpty { "No wallet selected" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(wallets.joinToString(" · ") { it.name }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("${wallets.size} app${if (wallets.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             }
         }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "Android gives this permission for all notifications. Hisaab reads only ${wallets.joinToString(" and ") { it.name }.ifEmpty { "your selected wallets" }} " +
+                "Android gives this permission for all notifications. Hisaab reads only ${wallets.joinToString(", ") { it.name }} " +
                     "and discards the rest.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -496,7 +394,7 @@ fun NotificationAccessScreen(onBack: () -> Unit, onNext: () -> Unit, onPrivacy: 
         WhatWeDontDo(listOf("No personal chats or sending messages", "No OTP storage"))
         Spacer(Modifier.height(12.dp))
         if (granted) {
-            Text("Access granted. Only your selected wallets are read.", style = MaterialTheme.typography.bodySmall, color = GreenText)
+            Text("Access granted. Only wallet alerts are read.", style = MaterialTheme.typography.bodySmall, color = GreenText)
         } else {
             Text("Grant opens Android settings. Turn on access for Hisaab.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             Spacer(Modifier.height(8.dp))
@@ -517,7 +415,7 @@ fun BackgroundActivityScreen(onBack: () -> Unit, onNext: () -> Unit, vm: Onboard
     val device = remember { vm.deviceSteps() }
 
     OnboardingFrame(
-        step = 5, label = "Background · 5/6", onBack = onBack,
+        step = 4, label = "Background · 4/5", onBack = onBack,
         title = "Keep capture running",
         subtitle = "Android may stop capture when Hisaab is idle. Allow background activity.",
         buttons = {
@@ -553,8 +451,6 @@ fun BackgroundActivityScreen(onBack: () -> Unit, onNext: () -> Unit, vm: Onboard
             },
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text("Open battery settings", color = Teal) }
-        val names = vm.selectedDefinitions.joinToString(" · ") { it.name }
-        if (names.isNotEmpty()) Text("Your sources: $names", style = MaterialTheme.typography.bodySmall, color = InkMuted)
     }
 }
 
@@ -567,7 +463,7 @@ fun FirstSyncScreen(onBack: () -> Unit, onDone: () -> Unit, vm: OnboardingViewMo
     val done = sync as? SyncState.Done
 
     OnboardingFrame(
-        step = 6, label = "Sync · 6/6", onBack = onBack,
+        step = 5, label = "Sync · 5/5", onBack = onBack,
         title = when {
             done == null -> "Looking for recent alerts…"
             done.total == 0 -> "Nothing found yet."
@@ -576,6 +472,7 @@ fun FirstSyncScreen(onBack: () -> Unit, onDone: () -> Unit, vm: OnboardingViewMo
         subtitle = if (done != null && done.total == 0) "New alerts will appear on Home." else null,
         buttons = {
             if (done != null) {
+                Text("Older alerts, up to six months, are read in the background for Insights.", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.align(Alignment.CenterHorizontally))
                 Text("Continue to Home", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.align(Alignment.CenterHorizontally))
                 PrimaryButton("Done", onClick = { vm.finish(); onDone() })
             }

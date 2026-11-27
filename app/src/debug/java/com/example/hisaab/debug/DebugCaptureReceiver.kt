@@ -13,8 +13,10 @@ import kotlinx.coroutines.launch
 /**
  * Debug builds only. Drives capture from adb without a SIM:
  *   am broadcast -n com.example.hisaab/.debug.DebugCaptureReceiver -a com.example.hisaab.DEBUG_SMS --es sender HBL --es body "..."
+ *       [--el at <epoch ms>] [--ez backfill true]   (a back-dated message read the way the one-time history read does)
  *   ... -a com.example.hisaab.DEBUG_NOTIFY --es body "You paid Rs. 320 to Bykea"   (needs DEBUG_TEST_SOURCES first)
  *   am broadcast -n com.example.hisaab/.debug.DebugCaptureReceiver -a com.example.hisaab.DEBUG_TEST_SOURCES [--es sender +92300...]
+ *   am broadcast -n com.example.hisaab/.debug.DebugCaptureReceiver -a com.example.hisaab.DEBUG_FORECAST   (history for Insights forecasts)
  */
 class DebugCaptureReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -24,12 +26,18 @@ class DebugCaptureReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     ACTION_SMS -> {
-                        val result = app.captureEngine.onSms(intent.getStringExtra("sender"), intent.getStringExtra("body").orEmpty(), System.currentTimeMillis())
+                        // --el at <epoch ms> back-dates the message; --ez backfill true runs it through the history read instead of live capture.
+                        val at = intent.getLongExtra("at", System.currentTimeMillis())
+                        val result = app.captureEngine.onSms(
+                            intent.getStringExtra("sender"), intent.getStringExtra("body").orEmpty(), at,
+                            sentAt = at, backfill = intent.getBooleanExtra("backfill", false),
+                        )
                         android.util.Log.i(TAG, "sms -> $result")
                     }
                     ACTION_DEMO -> com.example.hisaab.data.seed.DemoData.seedIfEmpty(app.database)
                     ACTION_NOTIFY -> postWalletAlert(context, intent.getStringExtra("body").orEmpty())
                     ACTION_TEST_SOURCES -> DevTools.addTestSources(app, intent.getStringExtra("sender"))
+                    ACTION_FORECAST -> DevTools.addForecastSamples(app)
                 }
             } catch (e: Throwable) {
                 android.util.Log.e(TAG, "debug action failed", e)
@@ -55,5 +63,6 @@ class DebugCaptureReceiver : BroadcastReceiver() {
         const val TAG = "HisaabDebug"
         const val ACTION_SMS = "com.example.hisaab.DEBUG_SMS"
         const val ACTION_TEST_SOURCES = "com.example.hisaab.DEBUG_TEST_SOURCES"
+        const val ACTION_FORECAST = "com.example.hisaab.DEBUG_FORECAST"
     }
 }

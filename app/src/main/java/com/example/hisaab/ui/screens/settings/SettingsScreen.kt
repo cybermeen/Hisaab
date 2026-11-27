@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Pin
 import androidx.compose.material.icons.outlined.Rule
 import androidx.compose.material.icons.outlined.Shield
@@ -38,6 +39,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.example.hisaab.ui.components.HisaabTextField
+import com.example.hisaab.ui.theme.RedText
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +87,6 @@ fun SettingsScreen(
     onPrivacy: () -> Unit,
     onCaptureHealth: () -> Unit,
     onRules: () -> Unit,
-    onSources: () -> Unit,
     vm: SettingsViewModel = appViewModel { _, app -> SettingsViewModel(app) },
 ) {
     val context = LocalContext.current
@@ -89,6 +97,8 @@ fun SettingsScreen(
     val appLock by vm.appLockEnabled.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val lastCaptureAt by vm.lastCaptureAt.collectAsStateWithLifecycle()
+    val ownerNames by vm.ownerNames.collectAsStateWithLifecycle()
+    var editingName by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshPermissions() }
 
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.refreshPermissions() }
@@ -153,7 +163,6 @@ fun SettingsScreen(
                 capturing = bankOn,
                 onChange = { on ->
                     when {
-                        banks.isEmpty() -> onSources()
                         on && !permissions.smsGranted -> smsLauncher.launch(CaptureMonitor.SMS_PERMISSIONS)
                         else -> vm.setCapture(SourceType.BANK, on)
                     }
@@ -163,13 +172,12 @@ fun SettingsScreen(
             PermissionRow(
                 icon = Icons.Outlined.Notifications,
                 title = "Wallet notifications",
-                description = if (wallets.isEmpty()) "SadaPay, NayaPay and other wallet alerts." else "${wallets.joinToString(" and ") { it.displayName }} push transaction alerts.",
+                description = if (wallets.isEmpty()) "SadaPay, NayaPay and other wallet alerts." else "${wallets.joinToString(", ") { it.displayName }} push transaction alerts.",
                 configured = wallets.isNotEmpty(),
                 granted = permissions.notificationAccessGranted,
                 capturing = walletOn,
                 onChange = { on ->
                     when {
-                        wallets.isEmpty() -> onSources()
                         on && !permissions.notificationAccessGranted ->
                             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         else -> vm.setCapture(SourceType.WALLET, on)
@@ -179,7 +187,20 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        NavRow(Icons.Outlined.Sync, "Banks and wallets", "Choose which sources Hisaab reads", onSources)
+        NavRow(
+            Icons.Outlined.Person,
+            "Your name",
+            if (ownerNames.isBlank()) "Not set · lets Hisaab spot money you move between your own accounts."
+            else "$ownerNames · money to or from you counts as own accounts.",
+            onClick = { editingName = true },
+        )
+        if (editingName) {
+            OwnerNameDialog(
+                current = ownerNames,
+                onDismiss = { editingName = false },
+                onSave = { vm.setOwnerNames(it); editingName = false },
+            )
+        }
 
         Spacer(Modifier.height(20.dp))
         SectionTitle("Preferences")
@@ -210,6 +231,8 @@ fun SettingsScreen(
             NavRow(Icons.Outlined.Bolt, "Simulate incoming messages", "Runs sample bank and wallet alerts through the real parser.", vm::simulate)
             Spacer(Modifier.height(12.dp))
             NavRow(Icons.Outlined.Bolt, "Add test sources", "Adds a Test wallet whose notifications (posted from adb) go through the real listener.", vm::addTestSources)
+            Spacer(Modifier.height(12.dp))
+            NavRow(Icons.Outlined.Bolt, "Add forecast samples", "Salary, a subscription price rise, bank charges and cash, for the Insights forecasts.", vm::addForecastSamples)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -267,6 +290,41 @@ private fun SwitchRow(icon: ImageVector, title: String, description: String, che
         }
         HisaabSwitch(checked, onChange, title)
     }
+}
+
+/** Set, change or remove the user's name. [onSave] gets "" to remove it. */
+@Composable
+private fun OwnerNameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Your name") },
+        text = {
+            Column {
+                Text(
+                    "As your bank writes it, for example ALI RAZA. Add other spellings after a comma. Transfers to or from this name " +
+                        "are marked as between your own accounts, and the name is hidden before any message is sent to the AI reader.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                HisaabTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    placeholder = "e.g. Ali Raza",
+                    leading = null,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text("Save") } },
+        dismissButton = {
+            Row {
+                if (current.isNotBlank()) TextButton(onClick = { onSave("") }) { Text("Remove", color = RedText) }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }
 
 /** A bordered tappable row with a chevron, used for navigation inside Settings. */

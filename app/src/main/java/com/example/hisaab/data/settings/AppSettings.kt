@@ -52,10 +52,29 @@ class AppSettings(context: Context) {
         get() = prefs.getLong(KEY_CATCH_UP, 0L)
         set(value) = prefs.edit().putLong(KEY_CATCH_UP, value).apply()
 
+    /** True once the one-time read of older SMS history has run (see CaptureEngine.backfillOnce). */
+    var backfillDone: Boolean
+        get() = prefs.getBoolean(KEY_BACKFILL, false)
+        set(value) = prefs.edit().putBoolean(KEY_BACKFILL, value).apply()
+
     /** When capture first stopped working (a permission was taken away); 0 while it is working. */
     var captureIssueSince: Long
         get() = prefs.getLong(KEY_ISSUE_SINCE, 0L)
         set(value) = prefs.edit().putLong(KEY_ISSUE_SINCE, value).apply()
+
+    private val _ownerNames = MutableStateFlow(prefs.getString(KEY_OWNER_NAMES, "").orEmpty())
+
+    /**
+     * The user's own name as their bank writes it (other spellings after commas). Transfers to or from it are moves
+     * between their own accounts, and it is masked before a message is sent to the online reader.
+     */
+    val ownerNames: StateFlow<String> = _ownerNames.asStateFlow()
+
+    fun setOwnerNames(raw: String) {
+        val clean = raw.trim()
+        prefs.edit().putString(KEY_OWNER_NAMES, clean).apply()
+        _ownerNames.value = clean
+    }
 
     private val _dismissedNotices = MutableStateFlow(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty().toSet())
 
@@ -76,6 +95,7 @@ class AppSettings(context: Context) {
         _capturePaused.value = false
         _appLock.value = false
         _dismissedNotices.value = emptySet()
+        _ownerNames.value = ""
     }
 
     private companion object {
@@ -86,5 +106,7 @@ class AppSettings(context: Context) {
         const val KEY_CATCH_UP = "last_catch_up"
         const val KEY_ISSUE_SINCE = "capture_issue_since"
         const val KEY_DISMISSED = "dismissed_notices"
+        const val KEY_OWNER_NAMES = "owner_names"
+        const val KEY_BACKFILL = "backfill_done"
     }
 }

@@ -1,5 +1,9 @@
 package com.example.hisaab.data.capture
 
+import com.example.hisaab.data.categorize.Categorization
+import com.example.hisaab.data.insights.Forecasts
+import com.example.hisaab.util.Months
+import com.example.hisaab.data.categorize.CategorySource
 import com.example.hisaab.data.categorize.MerchantCategorizer
 import com.example.hisaab.data.db.HisaabDatabase
 import com.example.hisaab.data.model.CaptureEventEntity
@@ -18,7 +22,7 @@ import java.util.UUID
 enum class CaptureResult { SAVED, FLAGGED, IGNORED, UNREADABLE, REPLAY, SKIPPED }
 
 /**
- * Turns one message from an allowed source into a transaction (FR1 to FR7, FR20). The text is parsed
+ * Turns one message from a bank or wallet into a transaction (FR1 to FR7, FR20). The text is parsed
  * and then dropped: only the structured result and an irreversible fingerprint are kept (NFR2).
  */
 class CaptureProcessor(
@@ -27,6 +31,10 @@ class CaptureProcessor(
     private val categorizer: MerchantCategorizer,
     private val isCapturePaused: () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The LLM reader, when a Groq key is set. Null or a failed call falls back to [MessageParser]. */
+    private val smartParser: SmartParser? = null,
+    /** The user's own names; a transfer to or from them is a move between their own accounts. */
+    private val ownerNames: () -> List<String> = { emptyList() },
 ) {
     /**
      * [fingerprintSeed] identifies the message so replaying it (catch-up, re-posted notification) adds nothing (NFR4).
@@ -40,16 +48,27 @@ class CaptureProcessor(
         receivedAt: Long,
         fingerprintSeed: String,
         replayGuardBefore: Long? = null,
+        /** The one-time history read: on-phone parser only, and earlier months keep clear records only. */
+        backfill: Boolean = false,
     ): CaptureResult {
         if (isCapturePaused() || source.paused || !source.enabled) return CaptureResult.SKIPPED
+        // An older month's message that would need the user's attention is left out: it would never count anyway, and
+        // months of old items would bury this month's Review inbox and capture log.
+        val oldHistory = backfill && receivedAt < Months.containing(clock()).start
 
-        val parsed = MessageParser.parse(text, source.id)
+        val smart = if (backfill) null else smartParser?.parse(text, source)
+        val parsed = OwnAccounts.apply(smart ?: MessageParser.parse(text, source.id), ownerNames())
+        // Which reader answered, never the message itself.
+        android.util.Log.d(TAG, "${source.id}: ${if (smart != null) "groq" else "on-phone parser"} -> ${parsed.kind}")
+        if (oldHistory && parsed.kind != MessageKind.TRANSACTION) return CaptureResult.SKIPPED
         when (parsed.kind) {
             // An OTP or promotion found again by catch-up was already logged when it arrived live; log it only once.
             MessageKind.OTP -> return if (loggedBefore(source, CaptureOutcome.IGNORED, receivedAt, replayGuardBefore)) CaptureResult.IGNORED
             else log(source, CaptureOutcome.IGNORED, "OTP, not stored", CaptureResult.IGNORED, messageAt = receivedAt)
             MessageKind.PROMOTIONAL -> return if (loggedBefore(source, CaptureOutcome.IGNORED, receivedAt, replayGuardBefore)) CaptureResult.IGNORED
             else log(source, CaptureOutcome.IGNORED, "promotional", CaptureResult.IGNORED, messageAt = receivedAt)
+            MessageKind.NOT_A_PAYMENT -> return if (loggedBefore(source, CaptureOutcome.IGNORED, receivedAt, replayGuardBefore)) CaptureResult.IGNORED
+            else log(source, CaptureOutcome.IGNORED, "not a payment", CaptureResult.IGNORED, messageAt = receivedAt)
             MessageKind.UNREADABLE -> {
                 val key = fingerprint(source.id, fingerprintSeed, text)
                 if (isReplayOfUnreadable(key)) return CaptureResult.REPLAY
@@ -67,18 +86,15 @@ class CaptureProcessor(
                 source.id, amount, direction.name, receivedAt - REPLAY_WINDOW_MS, receivedAt + REPLAY_WINDOW_MS, replayGuardBefore,
             ) > 0
         ) return CaptureResult.REPLAY
-        val merchant = parsed.merchant ?: fallbackMerchant(source, direction)
-        val category = parsed.merchant?.let { categorizer.categorize(it)?.category }
+        val merchant = parsed.merchant ?: if (parsed.isCashWithdrawal && direction == Direction.DEBIT) Forecasts.CASH_WITHDRAWAL else fallbackMerchant(source, direction)
+        val category = chooseCategory(parsed, parsed.merchant?.let { categorizer.categorize(it) })
+        nameAutoSource(source, parsed.institution)
+        // For history, a clear payment whose only gap is the category still counts (income has no spending category,
+        // and an unknown shop can be categorised later); anything less certain is left out.
+        val reason = reviewReason(parsed, category).takeUnless { oldHistory && it == ReviewReason.CATEGORY_UNCLEAR }
+        if (oldHistory && reason != null) return CaptureResult.SKIPPED
 
-        val reason = when {
-            parsed.ambiguousAmount || parsed.direction == null -> ReviewReason.AMOUNT_UNCLEAR
-            parsed.isCashWithdrawal -> ReviewReason.CASH_WITHDRAWAL
-            parsed.merchant == null -> ReviewReason.MERCHANT_MISSING
-            category == null && !parsed.isTransferLike -> ReviewReason.CATEGORY_UNCLEAR
-            parsed.confidence < MessageParser.CONFIDENT -> ReviewReason.AMOUNT_UNCLEAR
-            else -> null
-        }
-
+        android.util.Log.d(TAG, "${source.id}: ${direction.name.lowercase()} category=$category own=${parsed.isTransferLike} review=${reason ?: "none"} confidence=${parsed.confidence}")
         val now = clock()
         val txn = TransactionEntity(
             txnId = repository.newTxnId(),
@@ -157,8 +173,14 @@ class CaptureProcessor(
     private fun isReplayOfUnreadable(key: String) = key in seenUnreadable
     private fun rememberUnreadable(key: String) { seenUnreadable += key }
 
+    /** A sender found automatically is shown by its short code until the reader names its bank ("8288" -> "HBL"). */
+    private suspend fun nameAutoSource(source: SourceEntity, institution: String?) {
+        if (institution.isNullOrBlank() || !source.id.startsWith(SourceCatalog.SMS_PREFIX) || source.displayName != source.identifier) return
+        db.sourceDao().rename(source.id, institution.take(40))
+    }
+
     private fun fallbackMerchant(source: SourceEntity, direction: Direction): String = when {
-        source.type == SourceType.BANK && direction == Direction.DEBIT -> "Bank debit"
+        source.type == SourceType.BANK && direction == Direction.DEBIT -> Forecasts.UNNAMED_DEBIT
         source.type == SourceType.BANK -> "Bank credit"
         direction == Direction.DEBIT -> "Wallet payment"
         else -> "Wallet credit"
@@ -170,6 +192,24 @@ class CaptureProcessor(
     }
 
     companion object {
+        private const val TAG = "HisaabCapture"
+
+        /** The user's own rules and known merchants beat the LLM's suggestion; the LLM beats a bare keyword match. */
+        fun chooseCategory(parsed: ParsedMessage, known: Categorization?): String? = when {
+            known != null && known.source != CategorySource.KEYWORD -> known.category
+            parsed.category != null -> parsed.category
+            else -> known?.category
+        }
+
+        /** Why a read transaction must wait in Review, or null when it is clear enough to count straight away. */
+        fun reviewReason(parsed: ParsedMessage, category: String?): ReviewReason? = when {
+            parsed.ambiguousAmount || parsed.direction == null -> ReviewReason.AMOUNT_UNCLEAR
+            parsed.isCashWithdrawal -> ReviewReason.CASH_WITHDRAWAL
+            parsed.merchant == null -> ReviewReason.MERCHANT_MISSING
+            category == null && !parsed.isTransferLike -> ReviewReason.CATEGORY_UNCLEAR
+            parsed.confidence < MessageParser.CONFIDENT -> ReviewReason.AMOUNT_UNCLEAR
+            else -> null
+        }
         const val CLASH_WINDOW_MS = 120_000L
         const val REPLAY_WINDOW_MS = 120_000L
     }

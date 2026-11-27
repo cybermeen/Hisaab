@@ -3,7 +3,12 @@ package com.example.hisaab.data.capture
 import com.example.hisaab.data.model.Direction
 import java.math.BigDecimal
 
-enum class MessageKind { TRANSACTION, OTP, PROMOTIONAL, UNREADABLE }
+enum class MessageKind {
+    TRANSACTION, OTP, PROMOTIONAL, UNREADABLE,
+
+    /** Understood, but no money moved: a reminder, a due bill, a declined payment. Ignored like a promotion. */
+    NOT_A_PAYMENT,
+}
 
 data class ParsedMessage(
     val kind: MessageKind,
@@ -17,6 +22,10 @@ data class ParsedMessage(
     val isCashWithdrawal: Boolean = false,
     /** Looks like a move between the user's own accounts (wallet top-up, card bill), not spending (FR20). */
     val isTransferLike: Boolean = false,
+    /** A category suggested by the LLM reader; null from the on-phone parser. One of [com.example.hisaab.data.model.Categories.all]. */
+    val category: String? = null,
+    /** The bank or wallet that sent the message, as named by the LLM reader. Used to name senders found automatically. */
+    val institution: String? = null,
 )
 
 /**
@@ -27,6 +36,9 @@ data class ParsedMessage(
  * differ too much for one pattern to read them reliably. [parse] routes by source id; if a message from a
  * known source does not fit its format (a new wording, say), it falls back to [parseGeneric] so a best
  * effort is still made. Pure text in, structured result out; the text itself is never stored (NFR2).
+ *
+ * When a Groq key is set, [com.example.hisaab.data.capture.llm.GroqParser] reads messages first and this parser
+ * is the offline fallback (no network, Groq error or rate limit).
  */
 object MessageParser {
     const val CONFIDENT = 0.8f
@@ -52,6 +64,31 @@ object MessageParser {
         """\s+(FAYSAL BANK( LIMITED)?|MEEZAN BANK( LIMITED)?|DUBAI ISLAMIC( BANK)?( PAKISTAN)?( LIMITED)?|HABIB BANK( LIMITED)?|UNITED BANK( LIMITED)?|ALLIED BANK( LIMITED)?|BANK ALFALAH( LIMITED)?|MCB( BANK)?( LIMITED)?|STANDARD CHARTERED( BANK)?( PAKISTAN)?|ASKARI BANK( LIMITED)?|SONERI BANK( LIMITED)?|JS BANK( LIMITED)?|BANK AL HABIB( LIMITED)?|SILKBANK( LIMITED)?|SUMMIT BANK( LIMITED)?|SADA ?PAY|NAYA ?PAY|EASY ?PAISA|JAZZ ?CASH|U ?MICROFINANCE( BANK)?( LIMITED)?|TELENOR( MICROFINANCE)?( BANK)?|MOBILINK( MICROFINANCE)?( BANK)?|FINCA( MICROFINANCE)?( BANK)?|TMFB|ASBL|MBL|DIBPL|FBL)$""",
         RegexOption.IGNORE_CASE,
     )
+
+    // ---- screening -----------------------------------------------------------
+
+    /** An OTP or "do not share" message. Never sent anywhere and never stored. */
+    fun isOtp(text: String): Boolean = otp.containsMatchIn(text)
+
+    /**
+     * Whether a message is worth reading at all: it names an amount and says money moved. Messages from senders
+     * that are not built in, and anything sent to the online reader, must pass this first.
+     */
+    fun looksLikeMoney(text: String): Boolean {
+        val body = text.replace(Regex("\\s+"), " ")
+        if (isOtp(body)) return false
+        val moved = debitWords.containsMatchIn(body) || creditWords.containsMatchIn(body)
+        return moved && (currencyAmount.containsMatchIn(body) || labelledAmount.containsMatchIn(body) || looseNumber.containsMatchIn(body))
+    }
+
+    /** Wording that means money moved between the user's own accounts: a wallet top-up, a credit card bill payment. */
+    fun isOwnTransferWording(text: String): Boolean = transferLike.containsMatchIn(text.replace(Regex("\\s+"), " "))
+
+    /** Whether a message names an amount at all ("Rs 1,100", "Amt: 500", "1,250.00"). OTPs never count. */
+    fun mentionsAmount(text: String): Boolean {
+        val body = text.replace(Regex("\\s+"), " ")
+        return !isOtp(body) && (currencyAmount.containsMatchIn(body) || labelledAmount.containsMatchIn(body) || looseNumber.containsMatchIn(body))
+    }
 
     // ---- entry point -------------------------------------------------------
 
@@ -195,10 +232,15 @@ object MessageParser {
 
     private fun stripBankTail(name: String): String {
         var out = name
+        // Raast alerts append the payer's bank SWIFT code ("THE CITY SCHOOL MEZNPKKA"); drop it first.
+        out = out.replace(swiftTail, "")
         // A counterparty may be "NAME <BANK>"; strip one trailing bank/wallet name if present.
         bankTail.find(out)?.let { out = out.substring(0, it.range.first) }
         return out.trim()
     }
+
+    /** A Pakistani bank's SWIFT/BIC code at the end of a name: four letters, "PK", two more (and an optional branch). */
+    private val swiftTail = Regex("""\s+[A-Z]{4}PK[A-Z0-9]{2}(?:[A-Z0-9]{3})?$""")
 
     /** Drops trailing account-reference tokens such as "PK**FAYSPKKA****1357" from a captured name. */
     private fun dropAccountTail(name: String): String {

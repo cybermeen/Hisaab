@@ -22,7 +22,7 @@ internal object MerchantDictionary {
             "Roadster", "Ranchers", "Burger Lab", "Student Biryani", "Hot n Spicy|hot and spicy", "Savour Foods|savour|savor foods",
             "Xander's|xanders|xander", "Bundu Khan", "Butt Karahi", "Café Aylanto|cafe aylanto|aylanto", "Gloria Jean's Coffees|gloria jeans|gloria jean",
             "Starbucks", "Espresso", "Second Cup", "Dunkin' Donuts|dunkin|dunkin donuts|dunkin donut|dunkin donuts", "Nando's|nandos",
-            "Kolachi", "Lal Qila", "Monal", "foodpanda|food panda", "Cheetay", "Tehzeeb Bakers|tehzeeb", "Butlers Chocolate Café|butlers",
+            "Kolachi", "Lal Qila", "Monal", "foodpanda|food panda", "Careem Food|careem food|careem now", "Cheetay", "Tehzeeb Bakers|tehzeeb", "Butlers Chocolate Café|butlers",
             "Chaaye Khana", "Tea Post", "BBQ Tonight|bar b q tonight|bar bq tonight|bbq tonite", "Burning Brownie", "Okra", "Café Flo|cafe flo",
             "Shezan", "Ghousia", "Rahat Bakery", "Hanif Rajput", "OPTP|one potato two potato", "Johnny & Jugnu|johnny and jugnu", "Kaybees",
             "Salt'n Pepper|salt n pepper|salt and pepper",

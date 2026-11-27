@@ -5,6 +5,8 @@ import android.content.pm.ApplicationInfo
 import com.example.hisaab.data.capture.CaptureEngine
 import com.example.hisaab.data.capture.CaptureMonitor
 import com.example.hisaab.data.capture.CaptureProcessor
+import com.example.hisaab.data.capture.OwnAccounts
+import com.example.hisaab.data.capture.llm.GroqParser
 import com.example.hisaab.data.categorize.RuleBasedCategorizer
 import com.example.hisaab.data.db.HisaabDatabase
 import com.example.hisaab.data.repo.TransactionRepository
@@ -29,8 +31,15 @@ class HisaabApplication : Application() {
     val undo: UndoController by lazy { UndoController(applicationScope, repository) }
 
     val categorizer by lazy { RuleBasedCategorizer(repository::findRuleCategory) }
+    /** Settings > Your name, as a list of spellings. */
+    private val ownerNames: () -> List<String> = { OwnAccounts.parse(settings.ownerNames.value) }
+
+    /** Reads alerts with an LLM when a Groq key is set in local.properties (groq.apiKey); otherwise null. */
+    private val smartParser by lazy {
+        BuildConfig.GROQ_API_KEY.takeIf { it.isNotBlank() }?.let { GroqParser(it, GroqParser.modelsFor(BuildConfig.GROQ_MODEL), ownerNames) }
+    }
     private val captureProcessor by lazy {
-        CaptureProcessor(database, repository, categorizer, isCapturePaused = { settings.capturePaused.value })
+        CaptureProcessor(database, repository, categorizer, isCapturePaused = { settings.capturePaused.value }, smartParser = smartParser, ownerNames = ownerNames)
     }
     val captureEngine: CaptureEngine by lazy { CaptureEngine(this, database, captureProcessor, settings, applicationScope) }
     val captureMonitor: CaptureMonitor by lazy { CaptureMonitor(this, database, settings) }

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Android's notification access technically exposes every notification. This service looks at the app
- * package first and returns before reading anything unless the app is a wallet the user selected.
+ * package first and returns before reading anything unless the app is a built-in wallet.
  */
 class HisaabNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) = handle(sbn)

@@ -7,6 +7,7 @@ import com.example.hisaab.data.model.CategoryRuleEntity
 import com.example.hisaab.data.model.Channel
 import com.example.hisaab.data.model.Direction
 import com.example.hisaab.data.model.ReviewReason
+import com.example.hisaab.data.capture.OwnAccounts
 import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.model.TxnStatus
 import java.util.UUID
@@ -92,6 +93,28 @@ class TransactionRepository(
         log("status", original.status.name, edited.status.name)
         tx.update(edited.copy(updatedAt = now))
         return UndoToken(snapshots = listOf(original), auditIds = ids)
+    }
+
+    /**
+     * After the user saves their name: past payments to or from it become moves between their own accounts (with an
+     * edit-history line each). Ones waiting in Review only because of their category or payee are confirmed; cash
+     * withdrawals are left alone. Returns how many changed.
+     */
+    suspend fun markOwnTransfers(owners: List<String>): Int {
+        if (owners.isEmpty()) return 0
+        val unclearOnlyForPayee = setOf(ReviewReason.CATEGORY_UNCLEAR, ReviewReason.MERCHANT_MISSING)
+        val matches = tx.getAll().filter {
+            (it.status == TxnStatus.CONFIRMED || it.status == TxnStatus.UNCLEAR) && !it.isTransfer &&
+                it.reviewReason != ReviewReason.CASH_WITHDRAWAL && OwnAccounts.isOwner(it.merchant, owners)
+        }
+        matches.forEach {
+            val clear = it.status == TxnStatus.UNCLEAR && it.reviewReason in unclearOnlyForPayee
+            applyEdit(it, it.copy(
+                isTransfer = true, merchant = OwnAccounts.LABEL,
+                status = if (clear) TxnStatus.CONFIRMED else it.status, reviewReason = if (clear) null else it.reviewReason,
+            ))
+        }
+        return matches.size
     }
 
     suspend fun setCategory(txn: TransactionEntity, category: String): UndoToken =

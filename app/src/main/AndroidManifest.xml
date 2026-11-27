@@ -2,9 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Bank SMS capture. There is deliberately no INTERNET permission (NFR1). -->
+    <!-- Bank SMS capture. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
+
+    <!-- Only for the Groq message reader: money alerts are sent with account and phone numbers masked.
+         Records themselves never leave the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Voice entry. The phone's own speech service listens; Hisaab only receives text and never stores audio. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -31,59 +30,22 @@ sealed interface SyncState {
 }
 
 class OnboardingViewModel(private val app: HisaabApplication) : ViewModel() {
-    private val _selected = MutableStateFlow<Set<String>>(emptySet())
-    val selected: StateFlow<Set<String>> = _selected.asStateFlow()
-
-    private val _query = MutableStateFlow("")
-    val query: StateFlow<String> = _query.asStateFlow()
-
     private val _sync = MutableStateFlow<SyncState>(SyncState.Idle)
     val sync: StateFlow<SyncState> = _sync.asStateFlow()
 
     val permissions = app.captureMonitor.permissions
 
+    /** The banks and wallets Hisaab reads. There is no picker: all are read, plus any bank sender found later. */
+    val banks = SourceCatalog.all.filter { it.type == SourceType.BANK }
+    val wallets = SourceCatalog.all.filter { it.type == SourceType.WALLET }
+
     init { reload() }
 
-    /** Coming back to the wizard (for example from Settings) keeps what was already chosen. */
+    /** Starting (or starting over after "Delete all data") saves the built-in sources again. */
     fun reload() {
         viewModelScope.launch {
-            val existing = withContext(Dispatchers.IO) { app.database.sourceDao().getAll() }
-            _selected.value = existing.filter { it.type != SourceType.CASH && it.enabled }.map { it.id }.toSet()
+            withContext(Dispatchers.IO) { app.database.sourceDao().insertMissing(SourceCatalog.defaults()) }
             _sync.value = SyncState.Idle
-        }
-    }
-
-    fun setQuery(text: String) { _query.value = text }
-
-    fun toggle(id: String) = _selected.update { if (id in it) it - id else it + id }
-
-    val selectedDefinitions get() = _selected.value.mapNotNull(SourceCatalog::byId)
-    val hasBank get() = selectedDefinitions.any { it.type == SourceType.BANK }
-    val hasWallet get() = selectedDefinitions.any { it.type == SourceType.WALLET }
-
-    /** Saves the chosen banks and wallets. Cash is always included and cannot be removed. */
-    fun saveSources(then: () -> Unit) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val dao = app.database.sourceDao()
-                dao.deleteAll()
-                dao.upsertAll(selectedDefinitions.map { it.toEntity() } + SourceCatalog.cash.toEntity())
-            }
-            then()
-        }
-    }
-
-    /** Flow C failure branch: no bank or wallet at all. The app works in manual-only mode and can be set up later in Settings. */
-    fun useCashOnly(then: () -> Unit) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val dao = app.database.sourceDao()
-                dao.deleteAll()
-                dao.upsertAll(listOf(SourceCatalog.cash.toEntity()))
-            }
-            _selected.value = emptySet()
-            app.settings.setOnboardingComplete(true)
-            then()
         }
     }
 
@@ -105,6 +67,12 @@ class OnboardingViewModel(private val app: HisaabApplication) : ViewModel() {
                 needReview = review,
                 sources = app.database.sourceDao().getAll().associateBy { it.id },
             )
+            // Then read up to six months of older alerts in the background, so Insights has history from day one.
+            app.applicationScope.launch {
+                runCatching { app.captureEngine.backfillOnce() }.getOrNull()?.let { added ->
+                    if (added > 0) app.undo.show("Read $added older transaction${if (added == 1) "" else "s"} for Insights.")
+                }
+            }
         }
     }
 

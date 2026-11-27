@@ -250,6 +250,16 @@ interface SourceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(sources: List<SourceEntity>)
 
+    /** Adds sources that are not saved yet; ones that exist keep their pause state and history. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(sources: List<SourceEntity>)
+
+    @Query("SELECT * FROM sources WHERE id = :id")
+    suspend fun get(id: String): SourceEntity?
+
+    @Query("UPDATE sources SET displayName = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String)
+
     @Query("SELECT * FROM sources ORDER BY displayName")
     fun observeAll(): Flow<List<SourceEntity>>
 

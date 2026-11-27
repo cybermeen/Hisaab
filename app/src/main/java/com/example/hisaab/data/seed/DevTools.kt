@@ -4,6 +4,13 @@ import com.example.hisaab.HisaabApplication
 import com.example.hisaab.data.capture.SourceCatalog
 import com.example.hisaab.data.model.SourceEntity
 import com.example.hisaab.data.model.SourceType
+import com.example.hisaab.data.insights.Forecasts
+import com.example.hisaab.data.model.Categories
+import com.example.hisaab.data.model.Channel
+import com.example.hisaab.data.model.Direction
+import com.example.hisaab.data.model.ReviewReason
+import com.example.hisaab.data.model.TransactionEntity
+import com.example.hisaab.data.model.TxnStatus
 
 /** Debug-build helpers for trying the capture pipeline without waiting for real bank messages. */
 object DevTools {
@@ -21,6 +28,39 @@ object DevTools {
             senderId?.takeIf { it.isNotBlank() }?.let { SourceEntity(TEST_BANK_ID, "Test bank", SourceType.BANK, it.trim()) },
         )
         app.database.sourceDao().upsertAll(sources)
+    }
+
+    /**
+     * Adds history that shows off the Insights forecasts on top of the demo ledger: a salary on the 28th of the last
+     * two months (so this month's is expected), Spotify going from Rs 899 to Rs 1,099, two small bank charges, and a
+     * Rs 10,000 cash withdrawal marked as between own accounts.
+     */
+    suspend fun addForecastSamples(app: HisaabApplication, now: Long = System.currentTimeMillis()) {
+        fun monthsAgo(n: Int, day: Int, hour: Int = 11): Long = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            add(java.util.Calendar.MONTH, -n)
+            set(java.util.Calendar.DAY_OF_MONTH, day.coerceAtMost(getActualMaximum(java.util.Calendar.DAY_OF_MONTH)))
+            set(java.util.Calendar.HOUR_OF_DAY, hour); set(java.util.Calendar.MINUTE, 0)
+        }.timeInMillis.coerceAtMost(now - 60_000)
+        fun daysAgo(n: Int) = now - n * 24 * 60 * 60 * 1000L
+        fun row(merchant: String, rupees: Long, at: Long, direction: Direction = Direction.DEBIT, category: String? = null,
+                status: TxnStatus = TxnStatus.CONFIRMED, reason: ReviewReason? = null, transfer: Boolean = false) = TransactionEntity(
+            txnId = "txn_" + java.util.UUID.randomUUID().toString().substring(0, 6), amountMinor = rupees * 100, direction = direction,
+            occurredAt = at, merchant = merchant, category = category, sourceId = "hbl", channel = Channel.SMS, status = status,
+            confidence = 0.95f, isTransfer = transfer, reviewReason = reason, createdAt = at, updatedAt = at,
+        )
+        app.database.transactionDao().insertAll(listOf(
+            row("The City School", 100_000, monthsAgo(2, 28), Direction.CREDIT, Categories.OTHER),
+            row("The City School", 100_000, monthsAgo(1, 28), Direction.CREDIT, Categories.OTHER),
+            row("Spotify", 899, monthsAgo(3, 2), category = Categories.SUBSCRIPTIONS),
+            row("Spotify", 899, monthsAgo(2, 2), category = Categories.SUBSCRIPTIONS),
+            row("Spotify", 899, monthsAgo(1, 2), category = Categories.SUBSCRIPTIONS),
+            row("Spotify", 1_099, monthsAgo(0, 2), category = Categories.SUBSCRIPTIONS),
+            row(Forecasts.UNNAMED_DEBIT, 5, daysAgo(4), status = TxnStatus.UNCLEAR, reason = ReviewReason.MERCHANT_MISSING),
+            row(Forecasts.UNNAMED_DEBIT, 56, daysAgo(5), status = TxnStatus.UNCLEAR, reason = ReviewReason.MERCHANT_MISSING),
+            row(Forecasts.CASH_WITHDRAWAL, 10_000, daysAgo(6), transfer = true),
+        ))
     }
 
     /**

@@ -40,11 +40,41 @@ object SourceCatalog {
         SourceDefinition("dib", "Dubai Islamic", SourceType.BANK, listOf("2828", "DIB", "DIBPak", "DubaiIslamic")),
         SourceDefinition("easypaisa", "Easypaisa", SourceType.WALLET, listOf("pk.com.telenor.phoenix")),
         SourceDefinition("nayapay", "NayaPay", SourceType.WALLET, listOf("com.nayapay.app")),
+        SourceDefinition("jazzcash", "JazzCash", SourceType.WALLET, listOf("com.techlogix.mobilinkcustomer")),
     )
 
     val cash = SourceDefinition(CASH_ID, "Cash", SourceType.CASH, emptyList())
 
     fun byId(id: String): SourceDefinition? = if (id == CASH_ID) cash else all.firstOrNull { it.id == id }
+
+    /** Every built-in source plus cash. There is no picker any more: all of these are always read. */
+    fun defaults(): List<SourceEntity> = all.map { it.toEntity() } + cash.toEntity()
+
+    /** Prefix of the ids given to bank SMS senders found automatically (not in [all]). */
+    const val SMS_PREFIX = "sms:"
+
+    /** A built-in bank whose sender id is [sender], whether or not it has been saved yet. */
+    fun bankForSender(sender: String): SourceDefinition? =
+        all.firstOrNull { it.type == SourceType.BANK && it.identifiers.any { id -> id.equals(sender.trim(), ignoreCase = true) } }
+
+    /** A built-in wallet app with this package name, whether or not it has been saved yet. */
+    fun walletForPackage(packageName: String): SourceDefinition? =
+        all.firstOrNull { it.type == SourceType.WALLET && packageName in it.identifiers }
+
+    /**
+     * A full phone number ("+923001234567", "03001234567") is a person, never a bank: banks and wallets send
+     * from short codes ("8757") or names ("HBL"). Messages from people are never read.
+     */
+    fun isPersonalNumber(sender: String): Boolean {
+        val digits = sender.replace(Regex("[\\s()-]"), "")
+        return Regex("""^\+?\d{10,}$""").matches(digits)
+    }
+
+    /** A source for a bank SMS sender that is not built in. Its name starts as the sender id. */
+    fun autoSmsSource(sender: String, paused: Boolean = false): SourceEntity {
+        val id = sender.trim()
+        return SourceEntity("$SMS_PREFIX${id.uppercase()}", id, SourceType.BANK, id, paused = paused)
+    }
 
     /** The enabled bank whose sender id matches an incoming SMS address, or null (message is then ignored). */
     fun matchSms(address: String?, enabled: List<SourceEntity>): SourceEntity? {

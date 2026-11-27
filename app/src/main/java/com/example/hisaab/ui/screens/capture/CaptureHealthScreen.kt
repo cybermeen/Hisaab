@@ -120,7 +120,7 @@ fun CaptureHealthScreen(onBack: () -> Unit, vm: CaptureHealthViewModel = appView
         Card {
             if (status.sources.isEmpty()) {
                 Text(
-                    "No bank or wallet selected. Choose sources in Settings.",
+                    "No bank or wallet alert yet. Banks and wallets appear here after their first alert.",
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )

@@ -127,7 +127,7 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
             good = active,
             title = if (paused) "Capture paused" else if (status.overall == CaptureStatus.DISCONNECTED) "Capture needs attention" else "Capturing locally",
             body = if (paused) "New alerts are ignored. Existing records stay on this phone."
-            else "Only your selected sources are read. Records stay on this phone.",
+            else "Only bank and wallet alerts are read. Records stay on this phone.",
         )
 
         Spacer(Modifier.height(16.dp))
@@ -137,16 +137,16 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
         }
         Spacer(Modifier.height(8.dp))
         Card {
-            if (digital.isEmpty()) Text("No bank or wallet is selected, so nothing is read.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            if (digital.isEmpty()) Text("No bank or wallet alert has been read yet.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             digital.forEach { SourceReadRow(it, counts[it.id] ?: 0) }
         }
         Spacer(Modifier.height(8.dp))
-        Text("Other sources are not read. Cash is added by hand.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Text("New bank senders are added here when they first send an alert. Cash is added by hand.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
 
         Spacer(Modifier.height(16.dp))
         Text("What we never read", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
-        listOf("Personal chats", "Unselected bank SMS", "Notifications from other apps").forEach {
+        listOf("Personal chats", "SMS from people's phone numbers", "Notifications from other apps").forEach {
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Filled.Remove, null, tint = InkMuted, modifier = Modifier.size(16.dp))
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -168,11 +168,19 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                if (hasInternet) "Anything that leaves your phone is listed here."
+                if (hasInternet) "Anything that leaves your phone is listed here. Your records are stored only on this phone."
                 else "No backend and no internet permission. Transactions are stored only on this phone.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (hasInternet) {
+                Text(
+                    "AI reader: the text of each bank or wallet alert that mentions money is sent to Groq, which picks out the amount, who was paid and a category. Account, card and phone numbers, ids, balances and your own name (Settings › Your name) are replaced with placeholders before it is sent. OTPs and personal messages are never sent.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
             if (!hasInternet) {
                 Text(
                     "Check it yourself: open App info › Permissions, then the ⋮ menu › All permissions (on most phones). An app that can use the internet lists \"Have full network access\". Hisaab does not.",
@@ -191,7 +199,7 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
                 ) { Text("Open App info", color = com.example.hisaab.ui.theme.Teal) }
             }
             Text(
-                "Voice entry uses the microphone only while you tap it. Your phone's own speech service turns your voice into text — on most phones that is Google's, and it sends the audio to do that. Hisaab receives only the text, never keeps audio, and has no internet access of its own.",
+                "Voice entry uses the microphone only while you tap it. Your phone's own speech service turns your voice into text — on most phones that is Google's, and it sends the audio to do that. Hisaab receives only the text and never keeps audio.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
@@ -207,7 +215,7 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
                 Column(Modifier.weight(1f)) {
                     Text("Pause capture", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (paused) "On · permissions unchanged" else "Off · selected sources only",
+                        if (paused) "On · permissions unchanged" else "Off · bank and wallet alerts only",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -267,7 +275,7 @@ private fun SourceReadRow(source: SourceEntity, count: Int) {
     ) {
         Icon(if (bank) Icons.Outlined.Sms else Icons.Outlined.Notifications, null, tint = InkNavy, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (bank) "${source.displayName} · selected bank sender" else "${source.displayName} · wallet app", style = MaterialTheme.typography.titleMedium)
+            Text(if (bank) "${source.displayName} · bank sender" else "${source.displayName} · wallet app", style = MaterialTheme.typography.titleMedium)
             // The exact identifiers matched, so the user can check precisely what is read (S20, FR17).
             val ids = (com.example.hisaab.data.capture.SourceCatalog.byId(source.id)?.identifiers ?: listOfNotNull(source.identifier)).joinToString(", ")
             Text(

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hisaab.HisaabApplication
 import com.example.hisaab.data.capture.CaptureStatusInfo
+import com.example.hisaab.data.capture.OwnAccounts
 import com.example.hisaab.data.export.CsvExporter
 import com.example.hisaab.data.model.SourceType
 import com.example.hisaab.data.seed.DemoData
@@ -36,6 +37,16 @@ class SettingsViewModel(private val app: HisaabApplication) : ViewModel() {
     fun refreshPermissions() = app.captureMonitor.refresh()
 
     fun setShowPaisa(show: Boolean) = app.settings.setShowPaisa(show)
+
+    /** Settings > Your name: the user's name as their bank writes it, other spellings after commas. */
+    val ownerNames = app.settings.ownerNames
+    fun setOwnerNames(raw: String) {
+        app.settings.setOwnerNames(raw)
+        viewModelScope.launch(Dispatchers.IO) {
+            val marked = app.repository.markOwnTransfers(OwnAccounts.parse(raw))
+            if (marked > 0) app.undo.show("$marked past transfer${if (marked == 1) "" else "s"} marked as between your own accounts.")
+        }
+    }
     fun setAppLock(enabled: Boolean) = app.settings.setAppLockEnabled(enabled)
 
     /** Turns capture on or off for every bank or every wallet without touching Android's permissions. */
@@ -61,6 +72,13 @@ class SettingsViewModel(private val app: HisaabApplication) : ViewModel() {
             val empty = app.database.transactionDao().count() == 0
             if (empty) DemoData.seedIfEmpty(app.database)
             app.undo.show(if (empty) "Demo data loaded" else "Demo data loads only into an empty ledger")
+        }
+    }
+
+    fun addForecastSamples() {
+        viewModelScope.launch(Dispatchers.IO) {
+            DevTools.addForecastSamples(app)
+            app.undo.show("Forecast samples added. See Insights.")
         }
     }
 

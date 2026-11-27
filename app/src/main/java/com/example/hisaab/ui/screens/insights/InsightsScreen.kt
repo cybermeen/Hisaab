@@ -1,6 +1,13 @@
 package com.example.hisaab.ui.screens.insights
 
 import com.example.hisaab.data.insights.PatternDetector
+import com.example.hisaab.data.insights.ForecastFigures
+import com.example.hisaab.data.insights.Forecasts
+import com.example.hisaab.data.insights.Upcoming
+import com.example.hisaab.data.insights.UpcomingStatus
+import com.example.hisaab.data.capture.SourceCatalog
+import com.example.hisaab.data.model.ReviewReason
+import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.insights.Payment
 import com.example.hisaab.ui.components.CategoryBar
 import com.example.hisaab.ui.components.monthLabel
@@ -99,6 +106,8 @@ data class InsightsUiState(
     /** Items still waiting in Review this month: not in the total above, so the total says so (IR2). */
     val excludedCount: Int = 0,
     val excludedMinor: Long = 0,
+    /** Bills and income expected in the next few weeks (current month only), soonest first. */
+    val upcoming: List<Upcoming> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -131,6 +140,34 @@ class InsightsViewModel(app: HisaabApplication) : ViewModel() {
                 .sortedBy { it.day }
             val current = MonthFigures(spent, byCategory, largest?.amountMinor ?: 0, largest?.merchant)
             val waiting = rows.filter { it.status == TxnStatus.UNCLEAR || it.status == TxnStatus.POSSIBLE_DUPLICATE }
+            val dayOfMonth = if (isCurrent) Calendar.getInstance().get(Calendar.DAY_OF_MONTH) else daysInMonth
+
+            // Predictions and money-flow figures, all from the history above with plain rules (Forecasts).
+            fun TransactionEntity.toPayment() = Payment(merchant, category, amountMinor, occurredAt)
+            val credits = history.filter { it.status == TxnStatus.CONFIRMED && !it.isTransfer && it.direction == Direction.CREDIT }.map { it.toPayment() }
+            val monthDebits = payments.filter { it.at >= month.start }
+            val bills = if (isCurrent) Forecasts.upcoming(payments, asOf, income = false) else emptyList()
+            val income = if (isCurrent) Forecasts.upcoming(credits, asOf, income = true) else emptyList()
+            val billsDue = bills.filter { it.expectedAt < month.end }.sumOf { it.amountMinor }
+            // Charges and cash count whether or not they have been cleared from Review yet.
+            val visibleDebits = rows.filter { (it.status == TxnStatus.CONFIRMED || it.status == TxnStatus.UNCLEAR) && it.direction == Direction.DEBIT }
+            val forecast = ForecastFigures(
+                safePerDayMinor = if (isCurrent) overall?.let { Forecasts.safePerDay(it, spent, billsDue, dayOfMonth, daysInMonth) } else null,
+                breachDay = if (isCurrent) overall?.let { Forecasts.breachDay(spent, it, dayOfMonth, daysInMonth) } else null,
+                categoryBreaches = if (isCurrent) Forecasts.categoryBreaches(
+                    byCategory, budgets.filter { it.category != BudgetEntity.OVERALL }.associate { it.category to it.amountMinor }, dayOfMonth, daysInMonth,
+                ) else emptyList(),
+                billsDueMinor = billsDue,
+                late = (bills + income).filter { it.status == UpcomingStatus.LATE },
+                priceChanges = bills.filter { it.previousMinor != null },
+                unusual = Forecasts.unusual(monthDebits, payments),
+                cashFlow = Forecasts.cashFlow(credits.filter { it.at >= month.start }, monthDebits),
+                fees = Forecasts.fees(visibleDebits.filter { !it.isTransfer }.map { it.toPayment() }),
+                cash = Forecasts.cashUse(
+                    visibleDebits.filter { it.merchant == Forecasts.CASH_WITHDRAWAL || it.reviewReason == ReviewReason.CASH_WITHDRAWAL }.map { it.toPayment() },
+                    rows.filter { it.status == TxnStatus.CONFIRMED && it.direction == Direction.DEBIT && it.sourceId == SourceCatalog.CASH_ID }.map { it.toPayment() },
+                ),
+            )
             InsightsUiState(
                 loading = false,
                 month = month,
@@ -138,6 +175,7 @@ class InsightsViewModel(app: HisaabApplication) : ViewModel() {
                 budgetMinor = overall,
                 excludedCount = waiting.size,
                 excludedMinor = waiting.sumOf { it.amountMinor },
+                upcoming = (bills + income).filter { it.status != UpcomingStatus.LATE }.sortedBy { it.expectedAt },
                 daily = daily,
                 categories = byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { (name, amount) ->
                     val own = budgets.firstOrNull { it.category == name }?.amountMinor
@@ -148,10 +186,11 @@ class InsightsViewModel(app: HisaabApplication) : ViewModel() {
                     current,
                     previousByCategory.takeIf { it.isNotEmpty() }?.let { MonthFigures(it.values.sum(), it) },
                     overall,
-                    if (isCurrent) Calendar.getInstance().get(Calendar.DAY_OF_MONTH) else daysInMonth,
+                    dayOfMonth,
                     daysInMonth,
                     PatternDetector.recurring(payments, month.start),
                     PatternDetector.weeklySpikes(payments, asOf),
+                    forecast,
                 ),
             )
         }
@@ -196,6 +235,19 @@ fun InsightsScreen(onBudget: (monthKey: String) -> Unit, vm: InsightsViewModel =
         } else {
             state.insights.forEach { InsightCard(it); Spacer(Modifier.height(10.dp)) }
         }
+        if (state.upcoming.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text("Coming up", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Card {
+                state.upcoming.forEachIndexed { i, u ->
+                    UpcomingRow(u)
+                    if (i < state.upcoming.lastIndex) androidx.compose.material3.HorizontalDivider(color = com.example.hisaab.ui.theme.PanelBlue)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Worked out from payments that repeat each month.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        }
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -228,6 +280,33 @@ private fun SpentCard(state: InsightsUiState, onClick: () -> Unit) {
             }
             Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted)
         }
+    }
+}
+
+/** One expected bill or income: who, when, and about how much. */
+@Composable
+private fun UpcomingRow(u: Upcoming) {
+    val date = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(u.expectedAt))
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(u.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(
+                (if (u.income) "Income" else u.category ?: "Payment") + " · " +
+                    (if (u.status == UpcomingStatus.DUE_SOON) "due around $date" else "around $date") +
+                    (u.previousMinor?.let { " · was ${formatMoney(it)}" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (u.status == UpcomingStatus.DUE_SOON) Amber else InkMuted,
+            )
+        }
+        Text(
+            (if (u.income) "+" else "") + (if (u.variable) "~" else "") + formatMoney(u.amountMinor),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (u.income) com.example.hisaab.ui.theme.GreenText else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

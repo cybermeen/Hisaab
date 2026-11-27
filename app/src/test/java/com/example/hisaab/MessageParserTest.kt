@@ -119,6 +119,12 @@ class MessageParserTest {
     }
 
     @Test
+    fun aRaastPayersBankCodeIsNotPartOfTheirName() {
+        val r = MessageParser.parse("PKR 100000 received from THE CITY GRAMMAR SCHOOL MEZNPKKA in your BAF A/C *5518 via your Raast ID on 06-11-26 at 01:29 Tx ID FT263100KQWPL7XA", "sms:8287")
+        assertEquals("THE CITY GRAMMAR SCHOOL", r.merchant)
+    }
+
+    @Test
     fun ambiguousNumbersAreNotGuessedAsTheAmount() {
         val r = MessageParser.parse("Card used for 1,250.00 and 3,000.00 today")
         assertEquals(MessageKind.UNREADABLE, r.kind)

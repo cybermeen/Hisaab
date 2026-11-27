@@ -68,7 +68,6 @@ import com.example.hisaab.ui.screens.onboarding.BackgroundActivityScreen
 import com.example.hisaab.ui.screens.onboarding.FirstSyncScreen
 import com.example.hisaab.ui.screens.onboarding.NotificationAccessScreen
 import com.example.hisaab.ui.screens.onboarding.SmsPermissionScreen
-import com.example.hisaab.ui.screens.onboarding.SourcesScreen
 import com.example.hisaab.ui.screens.onboarding.WelcomeScreen
 import com.example.hisaab.ui.screens.privacy.PrivacyScreen
 import com.example.hisaab.ui.screens.settings.RulesScreen
@@ -88,7 +87,6 @@ enum class TopLevelDestination(
 
 object Routes {
     const val WELCOME = "onboarding/welcome"
-    const val SOURCES = "onboarding/sources"
     const val SMS = "onboarding/sms"
     const val NOTIFICATIONS = "onboarding/notifications"
     const val BACKGROUND = "onboarding/background"
@@ -148,7 +146,13 @@ fun HisaabApp(openTarget: String? = null, onOpenHandled: () -> Unit = {}) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         app.captureMonitor.refresh()
         if (app.settings.onboardingComplete.value) {
-            app.applicationScope.launch { runCatching { app.captureEngine.catchUp() } }
+            app.applicationScope.launch {
+                runCatching { app.captureEngine.catchUp() }
+                // Installs from before the history read, or SMS access granted later, get it on the next open.
+                runCatching { app.captureEngine.backfillOnce() }.getOrNull()?.let { added ->
+                    if (added > 0) app.undo.show("Read $added older transaction${if (added == 1) "" else "s"} for Insights.")
+                }
+            }
         }
     }
 
@@ -219,23 +223,12 @@ private fun NavHostController.switchTab(route: String) {
 }
 
 private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController) {
-    // Onboarding (S1 to S6)
-    composable(Routes.WELCOME) { WelcomeScreen(onGetStarted = { nav.navigate(Routes.SOURCES) }) }
-    composable(Routes.SOURCES) {
-        SourcesScreen(
-            onBack = { nav.popBackStack() },
-            onContinue = { hasBank, hasWallet ->
-                nav.navigate(if (hasBank) Routes.SMS else if (hasWallet) Routes.NOTIFICATIONS else Routes.BACKGROUND)
-            },
-            onCashOnly = { nav.navigate(TopLevelDestination.Home.route) { popUpTo(0) } },
-        )
-    }
+    // Onboarding (S1, then S3 to S6: there is no source picker any more)
+    composable(Routes.WELCOME) { WelcomeScreen(onGetStarted = { nav.navigate(Routes.SMS) }) }
     composable(Routes.SMS) {
-        // Banks were chosen, so the next step is notifications only if a wallet was too.
-        val vm = com.example.hisaab.ui.screens.onboarding.onboardingViewModel()
         SmsPermissionScreen(
             onBack = { nav.popBackStack() },
-            onNext = { nav.navigate(if (vm.hasWallet) Routes.NOTIFICATIONS else Routes.BACKGROUND) },
+            onNext = { nav.navigate(Routes.NOTIFICATIONS) },
         )
     }
     composable(Routes.NOTIFICATIONS) {
@@ -281,7 +274,6 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
             onPrivacy = { nav.navigate(Routes.PRIVACY) },
             onCaptureHealth = { nav.navigate(Routes.CAPTURE_HEALTH) },
             onRules = { nav.navigate(Routes.RULES) },
-            onSources = { nav.navigate(Routes.SOURCES) },
         )
     }
 
