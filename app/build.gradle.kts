@@ -25,6 +25,17 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // The Groq key for the LLM message reader lives in local.properties (git-ignored), never in the repository:
+        //   groq.apiKey=gsk_...
+        //   groq.model=openai/gpt-oss-20b   (optional)
+        // With no key the app reads messages with the on-phone parser only.
+        val local = Properties().apply {
+            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+        }
+        fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        buildConfigField("String", "GROQ_API_KEY", quoted(local.getProperty("groq.apiKey", "").trim()))
+        buildConfigField("String", "GROQ_MODEL", quoted(local.getProperty("groq.model", "").trim()))
     }
 
     // The release key lives outside the repository; keystore.properties (git-ignored) points to it.
@@ -56,6 +67,19 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+    testOptions {
+        unitTests.all { test ->
+            // The Groq accuracy report (LlmEvalTest) only runs when asked: ./gradlew testDebugUnitTest --tests '*LlmEvalTest*' -PllmEval=true
+            listOf("llmEval", "llmModel", "llmOnly").forEach { key ->
+                providers.gradleProperty(key).orNull?.let { test.systemProperty(key, it) }
+            }
+            if (providers.gradleProperty("llmEval").orNull == "true") {
+                test.outputs.upToDateWhen { false }
+                test.testLogging.showStandardStreams = true
+            }
+        }
     }
 }
 
@@ -79,6 +103,8 @@ dependencies {
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
+    // Android's own org.json is a stub in local unit tests; this is the real one.
+    testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

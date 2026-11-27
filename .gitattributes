@@ -1,0 +1,19 @@
+# Line endings are normalised to LF inside the repository, whatever OS commits.
+# Windows working copies are given CRLF automatically on checkout.
+* text=auto
+
+# These must stay LF on disk even on Windows, or they fail to run.
+gradlew     text eol=lf
+*.sh        text eol=lf
+
+# Windows-only scripts, always CRLF.
+*.bat       text eol=crlf
+*.ps1       text eol=crlf
+
+# Never convert these.
+*.jar  binary
+*.ttf  binary
+*.png  binary
+*.pdf  binary
+*.jks  binary
+*.apk  binary
