@@ -47,7 +47,7 @@ object SourceCatalog {
 
     fun byId(id: String): SourceDefinition? = if (id == CASH_ID) cash else all.firstOrNull { it.id == id }
 
-    /** Every built-in source plus cash. There is no picker any more: all of these are always read. */
+    /** Every built-in source plus cash. All start switched on; the user can switch any off (Banks and wallets). */
     fun defaults(): List<SourceEntity> = all.map { it.toEntity() } + cash.toEntity()
 
     /** Prefix of the ids given to bank SMS senders found automatically (not in [all]). */
@@ -56,6 +56,16 @@ object SourceCatalog {
     /** A built-in bank whose sender id is [sender], whether or not it has been saved yet. */
     fun bankForSender(sender: String): SourceDefinition? =
         all.firstOrNull { it.type == SourceType.BANK && it.identifiers.any { id -> id.equals(sender.trim(), ignoreCase = true) } }
+
+    /** Sender names of Pakistani banks and wallets, compared with spaces and punctuation removed. */
+    private val bankName = Regex(
+        "(?:bank)?(?:hbl|konnect|ubl|mcb|abl|alliedbank|alfalah|alfa|bafl|bahl|alhabib|askari|akbl|soneri|faysal|fbl|meezan|dib|dubaiislamic|scb|" +
+            "standardchartered|js|jsbl|bop|nbp|samba|bankislami|bipl|silk|habibmetro|hmb|albaraka|sindh|bok|nrsp|ubank|mashreq|sadapay|nayapay|" +
+            "easypaisa|jazzcash|zindigi|upaisa)(?:bank|islamic|limited|ltd|pk|pak|alerts?|digital|mobile)*",
+    )
+
+    /** Whether the SMS sender is named like a bank or wallet ("HBL", "Bank Alfalah"). Short codes are not names. */
+    fun isBankName(sender: String): Boolean = bankName.matches(sender.lowercase().filter { it in 'a'..'z' })
 
     /** A built-in wallet app with this package name, whether or not it has been saved yet. */
     fun walletForPackage(packageName: String): SourceDefinition? =

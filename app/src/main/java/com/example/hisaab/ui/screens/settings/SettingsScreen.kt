@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
@@ -87,6 +90,7 @@ fun SettingsScreen(
     onPrivacy: () -> Unit,
     onCaptureHealth: () -> Unit,
     onRules: () -> Unit,
+    onSources: () -> Unit,
     vm: SettingsViewModel = appViewModel { _, app -> SettingsViewModel(app) },
 ) {
     val context = LocalContext.current
@@ -106,8 +110,10 @@ fun SettingsScreen(
         if (uri != null) vm.export(context.contentResolver, uri)
     }
 
-    val banks = sources.filter { it.type == SourceType.BANK }
-    val wallets = sources.filter { it.type == SourceType.WALLET }
+    val aiReader by vm.aiReader.collectAsStateWithLifecycle()
+    val readPast by vm.readPastMessages.collectAsStateWithLifecycle()
+    val banks = sources.filter { it.type == SourceType.BANK && it.enabled }
+    val wallets = sources.filter { it.type == SourceType.WALLET && it.enabled }
     val capturePaused by vm.capturePaused.collectAsStateWithLifecycle()
     val bankOn = banks.isNotEmpty() && permissions.smsGranted && banks.any { !it.paused } && !capturePaused
     val walletOn = wallets.isNotEmpty() && permissions.notificationAccessGranted && wallets.any { !it.paused } && !capturePaused
@@ -123,7 +129,7 @@ fun SettingsScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Outlined.Shield, null, tint = InkNavy, modifier = Modifier.size(22.dp))
-                Text("Your data stays on this phone", style = MaterialTheme.typography.titleMedium)
+                Text("Your records are stored on this phone", style = MaterialTheme.typography.titleMedium)
             }
             Text(
                 "Built from transaction alerts. No bank password.",
@@ -183,6 +189,27 @@ fun SettingsScreen(
                         else -> vm.setCapture(SourceType.WALLET, on)
                     }
                 },
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        NavRow(Icons.Outlined.AccountBalance, "Banks and wallets", "${banks.size + wallets.size} switched on · choose which are read.", onSources)
+        Spacer(Modifier.height(12.dp))
+        Card {
+            SwitchRow(
+                Icons.Outlined.History, "Past messages",
+                if (readPast) "On · older alerts are read too, on this phone only." else "Off · only new messages are read.",
+                readPast, vm::setReadPastMessages,
+            )
+            HorizontalDivider(color = PanelBlue)
+            SwitchRow(
+                Icons.Outlined.AutoAwesome, "AI reader",
+                when {
+                    !vm.aiReaderAvailable -> "Not available in this build."
+                    aiReader -> "On · the text of new alerts is sent to Groq, with numbers hidden."
+                    else -> "Off · messages are read on this phone."
+                },
+                aiReader && vm.aiReaderAvailable, vm::setAiReader,
             )
         }
 

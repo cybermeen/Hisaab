@@ -57,6 +57,50 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_BACKFILL, false)
         set(value) = prefs.edit().putBoolean(KEY_BACKFILL, value).apply()
 
+    private val _aiReader = MutableStateFlow(prefs.getBoolean(KEY_AI_READER, false))
+
+    /** Whether bank and wallet alerts may be sent to the online AI reader. Off until the user turns it on. */
+    val aiReader: StateFlow<Boolean> = _aiReader.asStateFlow()
+
+    fun setAiReader(on: Boolean) {
+        prefs.edit().putBoolean(KEY_AI_READER, on).apply()
+        _aiReader.value = on
+    }
+
+    private val _readPastMessages = MutableStateFlow(prefs.getBoolean(KEY_READ_PAST, false))
+
+    /** Whether messages that arrived before the user allowed capture may be read. Off: only new ones. */
+    val readPastMessages: StateFlow<Boolean> = _readPastMessages.asStateFlow()
+
+    fun setReadPastMessages(on: Boolean) {
+        val editor = prefs.edit().putBoolean(KEY_READ_PAST, on)
+        // Turning it off starts the "new messages only" period now; turning it on lets the history read run again.
+        if (!on && _readPastMessages.value) editor.putLong(KEY_CAPTURE_FROM, System.currentTimeMillis())
+        if (on) editor.putBoolean(KEY_BACKFILL, false)
+        editor.apply()
+        _readPastMessages.value = on
+    }
+
+    /** When "new messages only" starts counting. Set the first time it is asked for. */
+    fun captureFrom(): Long {
+        val saved = prefs.getLong(KEY_CAPTURE_FROM, 0L)
+        if (saved > 0) return saved
+        // An install that was already catching up keeps reading from where it was.
+        val start = lastCatchUpAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+        prefs.edit().putLong(KEY_CAPTURE_FROM, start).apply()
+        return start
+    }
+
+    private val _readNewSenders = MutableStateFlow(prefs.getBoolean(KEY_NEW_SENDERS, true))
+
+    /** Whether a bank SMS sender seen for the first time is read. */
+    val readNewSenders: StateFlow<Boolean> = _readNewSenders.asStateFlow()
+
+    fun setReadNewSenders(on: Boolean) {
+        prefs.edit().putBoolean(KEY_NEW_SENDERS, on).apply()
+        _readNewSenders.value = on
+    }
+
     /** When capture first stopped working (a permission was taken away); 0 while it is working. */
     var captureIssueSince: Long
         get() = prefs.getLong(KEY_ISSUE_SINCE, 0L)
@@ -96,6 +140,9 @@ class AppSettings(context: Context) {
         _appLock.value = false
         _dismissedNotices.value = emptySet()
         _ownerNames.value = ""
+        _aiReader.value = false
+        _readPastMessages.value = false
+        _readNewSenders.value = true
     }
 
     private companion object {
@@ -108,5 +155,9 @@ class AppSettings(context: Context) {
         const val KEY_DISMISSED = "dismissed_notices"
         const val KEY_OWNER_NAMES = "owner_names"
         const val KEY_BACKFILL = "backfill_done"
+        const val KEY_AI_READER = "ai_reader"
+        const val KEY_READ_PAST = "read_past_messages"
+        const val KEY_CAPTURE_FROM = "capture_from"
+        const val KEY_NEW_SENDERS = "read_new_senders"
     }
 }

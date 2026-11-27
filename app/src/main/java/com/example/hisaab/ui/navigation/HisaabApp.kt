@@ -64,7 +64,9 @@ import com.example.hisaab.ui.screens.transactions.TransactionsScreen
 import com.example.hisaab.ui.screens.capture.CaptureHealthScreen
 import com.example.hisaab.ui.screens.home.HomeScreen
 import com.example.hisaab.ui.screens.home.UnreadableInfo
+import com.example.hisaab.ui.screens.onboarding.AiReaderScreen
 import com.example.hisaab.ui.screens.onboarding.BackgroundActivityScreen
+import com.example.hisaab.ui.screens.onboarding.ChooseSourcesScreen
 import com.example.hisaab.ui.screens.onboarding.FirstSyncScreen
 import com.example.hisaab.ui.screens.onboarding.NotificationAccessScreen
 import com.example.hisaab.ui.screens.onboarding.SmsPermissionScreen
@@ -72,6 +74,7 @@ import com.example.hisaab.ui.screens.onboarding.WelcomeScreen
 import com.example.hisaab.ui.screens.privacy.PrivacyScreen
 import com.example.hisaab.ui.screens.settings.RulesScreen
 import com.example.hisaab.ui.screens.settings.SettingsScreen
+import com.example.hisaab.ui.screens.sources.SourcesScreen
 
 /** The four tabs of the bottom bar, as drawn in the Figma. */
 enum class TopLevelDestination(
@@ -87,6 +90,8 @@ enum class TopLevelDestination(
 
 object Routes {
     const val WELCOME = "onboarding/welcome"
+    const val CHOOSE_SOURCES = "onboarding/sources"
+    const val AI_READER = "onboarding/ai"
     const val SMS = "onboarding/sms"
     const val NOTIFICATIONS = "onboarding/notifications"
     const val BACKGROUND = "onboarding/background"
@@ -101,6 +106,7 @@ object Routes {
     const val BUDGET = "budget?month={month}"
     const val PRIVACY = "privacy"
     const val RULES = "rules"
+    const val SOURCES = "sources"
 
     fun entry(txnId: String? = null, category: String? = null, prefill: UnreadableInfo? = null): String {
         val parts = listOfNotNull(
@@ -223,8 +229,15 @@ private fun NavHostController.switchTab(route: String) {
 }
 
 private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController) {
-    // Onboarding (S1, then S3 to S6: there is no source picker any more)
-    composable(Routes.WELCOME) { WelcomeScreen(onGetStarted = { nav.navigate(Routes.SMS) }) }
+    // Onboarding: welcome, banks and wallets, SMS, notifications, AI reader, background activity, first sync
+    composable(Routes.WELCOME) { WelcomeScreen(onGetStarted = { nav.navigate(Routes.CHOOSE_SOURCES) }) }
+    composable(Routes.CHOOSE_SOURCES) {
+        ChooseSourcesScreen(
+            onBack = { nav.popBackStack() },
+            onNext = { nav.navigate(Routes.SMS) },
+            onCashOnly = { nav.navigate(TopLevelDestination.Home.route) { popUpTo(0) } },
+        )
+    }
     composable(Routes.SMS) {
         SmsPermissionScreen(
             onBack = { nav.popBackStack() },
@@ -234,10 +247,11 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
     composable(Routes.NOTIFICATIONS) {
         NotificationAccessScreen(
             onBack = { nav.popBackStack() },
-            onNext = { nav.navigate(Routes.BACKGROUND) },
+            onNext = { nav.navigate(Routes.AI_READER) },
             onPrivacy = { nav.navigate(Routes.PRIVACY) },
         )
     }
+    composable(Routes.AI_READER) { AiReaderScreen(onBack = { nav.popBackStack() }, onNext = { nav.navigate(Routes.BACKGROUND) }) }
     composable(Routes.BACKGROUND) { BackgroundActivityScreen(onBack = { nav.popBackStack() }, onNext = { nav.navigate(Routes.SYNC) }) }
     composable(Routes.SYNC) {
         FirstSyncScreen(
@@ -274,13 +288,19 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
             onPrivacy = { nav.navigate(Routes.PRIVACY) },
             onCaptureHealth = { nav.navigate(Routes.CAPTURE_HEALTH) },
             onRules = { nav.navigate(Routes.RULES) },
+            onSources = { nav.navigate(Routes.SOURCES) },
         )
     }
 
     // Secondary screens
     composable(Routes.PRIVACY) {
-        PrivacyScreen(onBack = { nav.popBackStack() }, onDeleted = { nav.navigate(Routes.WELCOME) { popUpTo(0) } })
+        PrivacyScreen(
+            onBack = { nav.popBackStack() },
+            onDeleted = { nav.navigate(Routes.WELCOME) { popUpTo(0) } },
+            onSources = { nav.navigate(Routes.SOURCES) },
+        )
     }
+    composable(Routes.SOURCES) { SourcesScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.CAPTURE_HEALTH) { CaptureHealthScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.RULES) { RulesScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.VOICE) { VoiceScreen(onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() }) }

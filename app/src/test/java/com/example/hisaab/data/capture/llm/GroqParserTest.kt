@@ -52,6 +52,60 @@ class GroqParserTest {
         assertEquals("Refund of PKR 1,000.00 credited to your account from KHAADI.", out)
     }
 
+    @Test fun masksDetailsWrittenWithSpacesAndOtherWordings() {
+        val cases = mapOf(
+            "Rs 500 sent to PK36 SCBL 0000 0011 2345 6702 by IBFT" to "2345",
+            "PKR 900 spent on card 4111 1111 1111 1234 at DARAZ" to "1111",
+            "PKR 900 spent at DARAZ using 4111-11**-****-1234" to "1234",
+            "Rs 200 sent to 0300 123 4567 from your wallet" to "4567",
+            "Rs 200 sent to +92 300 1234567 from your wallet" to "1234567",
+            "PKR 750 paid at KFC. Available credit limit PKR 145,000" to "145,000",
+            "PKR 750 paid at KFC. Avl.Bal: PKR 88,120.50" to "88,120",
+            "PKR 750 paid at KFC. Your Outstanding is Rs 12,400" to "12,400",
+            "Dear SARA MALIK, PKR 750 was paid at KFC" to "SARA MALIK",
+            "Rs 100 received from sara.malik@example.com" to "sara.malik",
+            "Rs 100 paid. Receipt: https://pay.example/r/abc123" to "abc123",
+            "Rs 100 paid. Helpline 021 111 225 111." to "225",
+            "Rs 100 paid with card ending with 98 76" to "98 76",
+        )
+        cases.forEach { (message, hidden) ->
+            val out = Redactor.redact(message)
+            assertFalse("$hidden leaked: $out", out.contains(hidden))
+            assertTrue("amount lost: $out", Regex("(PKR|Rs) [0-9]").containsMatchIn(out))
+        }
+    }
+
+    @Test fun keepsDatesAmountsAndShopNames() {
+        val message = "Dear Customer, PKR 125,000.00 paid to THE CITY SCHOOL on 02-11-26 at 09:12"
+        assertEquals(message, Redactor.redact(message))
+    }
+
+    @Test fun messagesWithCodesOrPasswordsAreNeverSent() = runBlocking {
+        var sent = 0
+        val parser = GroqParser("key", post = { sent++; null })
+        listOf(
+            "Use 482913 to confirm your payment of Rs 500",
+            "Rs 500 card added. PIN: 4829",
+            "Rs 100 reward. Your new password is Ab12xy9",
+            "482913 is your login code for the Rs 900 order",
+        ).forEach { assertNull(parser.parse(it, SourceCatalog.byId("faysal")!!.toEntity())) }
+        assertEquals(0, sent)
+    }
+
+    @Test fun unlistedSendersMustReadLikeABank() = runBlocking {
+        var sent = 0
+        val parser = GroqParser("key", post = { sent++; null })
+        val shop = SourceEntity("sms:CITYLAB", "CityLab", SourceType.BANK, "CityLab")
+        parser.parse("Received Rs 1,500 for your lab test. Thank you.", shop)
+        assertEquals(0, sent)
+        parser.parse("PKR 540 spent at KFC on your HBL card ending 1234.", shop)
+        assertTrue(sent > 0)
+        // A sender named like a bank is sent whatever its wording.
+        sent = 0
+        parser.parse("You have successfully paid Rs. 1,240 to CAREEM.", SourceCatalog.autoSmsSource("Alfalah"))
+        assertTrue(sent > 0)
+    }
+
     // ---- reading the reply ------------------------------------------------------
 
     @Test fun readsATransaction() {
@@ -130,8 +184,14 @@ class GroqParserTest {
             asked += JSONObject(body).getString("model")
             if (asked.size == 1) null else reply("""{"kind":"transaction","amount":320,"direction":"debit","counterparty":"Bykea","category":"Transport","confidence":0.9}""")
         })
-        assertEquals(32_000L, parser.parse("You paid Rs. 320 to Bykea", bank)!!.amountMinor)
+        assertEquals(32_000L, parser.parse("You paid Rs. 320 to Bykea from your account", bank)!!.amountMinor)
         assertEquals(listOf("model-a", "model-b"), asked)
+    }
+
+    @Test fun bankSenderNamesAreRecognised() {
+        listOf("HBL", "UBL", "MCB", "ABL", "Alfalah", "Bank Alfalah", "BAHL", "Askari", "JSBank", "SCB", "NBP", "HBL-PK", "UBL Digital")
+            .forEach { assertTrue(it, SourceCatalog.isBankName(it)) }
+        listOf("CityLab", "Daraz", "ABLE", "Foodpanda", "8287", "KE").forEach { assertFalse(it, SourceCatalog.isBankName(it)) }
     }
 
     @Test fun noKeyMeansNoCall() = runBlocking {

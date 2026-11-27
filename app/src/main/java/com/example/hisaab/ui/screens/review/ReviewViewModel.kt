@@ -3,6 +3,7 @@ package com.example.hisaab.ui.screens.review
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hisaab.HisaabApplication
+import com.example.hisaab.data.model.ReviewReason
 import com.example.hisaab.data.model.SourceEntity
 import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.model.TxnStatus
@@ -29,10 +30,11 @@ class ReviewViewModel(private val app: HisaabApplication) : ViewModel() {
     ) { items, sources -> ReviewUiState(false, sources.associateBy { it.id }, items) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState())
 
-    /** Confirms [txn]; if the category is missing, [category] is applied in the same step so the record is never left half-done. */
+    /** Confirms [txn]; a [category] picked on the card (missing, or replacing a suggestion) is applied in the same step. */
     fun confirm(txn: TransactionEntity, category: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            val withCategory = if (category != null && txn.category == null) txn.copy(category = category) else txn
+            val canChange = txn.category == null || txn.reviewReason == ReviewReason.CATEGORY_GUESSED
+            val withCategory = if (category != null && canChange) txn.copy(category = category) else txn
             val token = app.repository.applyEdit(txn, withCategory.copy(status = TxnStatus.CONFIRMED, reviewReason = null))
             app.undo.show("Added to your spending", token)
         }

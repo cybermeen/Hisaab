@@ -5,6 +5,7 @@ import com.example.hisaab.data.capture.MessageParser
 import com.example.hisaab.data.capture.OwnAccounts
 import com.example.hisaab.data.capture.ParsedMessage
 import com.example.hisaab.data.capture.SmartParser
+import com.example.hisaab.data.capture.SourceCatalog
 import com.example.hisaab.data.model.Categories
 import com.example.hisaab.data.model.Direction
 import com.example.hisaab.data.model.SourceEntity
@@ -20,8 +21,9 @@ import java.net.URL
 
 /**
  * Reads bank and wallet alerts with a Groq-hosted LLM instead of per-bank rules, so a new bank or a new wording
- * needs no code change. Only bank and wallet messages that mention an amount are sent, OTPs never are, and identifying numbers
- * are masked first ([Redactor]). Any failure returns null and the on-phone [MessageParser] takes over.
+ * needs no code change. Used only while the user has the AI reader on. Only bank and wallet messages that mention an
+ * amount are sent, messages with a code or password never are, and identifying details are masked first ([Redactor]).
+ * Any failure returns null and the on-phone [MessageParser] takes over.
  */
 class GroqParser(
     private val apiKey: String,
@@ -37,9 +39,14 @@ class GroqParser(
 ) : SmartParser {
 
     override suspend fun parse(text: String, source: SourceEntity): ParsedMessage? {
-        // The engine only passes messages from bank and wallet sources; anything without an amount stays on the phone.
-        if (apiKey.isBlank() || MessageParser.isOtp(text) || !MessageParser.mentionsAmount(text)) return null
+        // Anything with a code or password, or without an amount, stays on the phone.
+        if (apiKey.isBlank() || MessageParser.isOtp(text) || Redactor.holdsSecret(text) || !MessageParser.mentionsAmount(text)) return null
+        // A sender found automatically could be any business, so it must be named like a bank or its message must read like one.
+        val unlisted = source.id.startsWith(SourceCatalog.SMS_PREFIX)
+        if (unlisted && !SourceCatalog.isBankName(source.identifier.orEmpty()) && !bankWording.containsMatchIn(text)) return null
         val masked = Redactor.redact(OwnAccounts.mask(text, ownerNames()))
+        // If hiding details removed the amount too, there is nothing the reader could do with it.
+        if (!MessageParser.mentionsAmount(masked)) return null
         for (model in models) {
             val response = post(requestBody(model, masked, source)) ?: continue
             runCatching { readResponse(response, text) }.getOrNull()?.let { return it }
@@ -48,6 +55,12 @@ class GroqParser(
     }
 
     companion object {
+        /** Words that mark a message from an unlisted sender as a bank's. */
+        private val bankWording = Regex(
+            """(?<![a-z])(?:a/c|acct|account|iban|ibft|raast|atm|debited|credited|avl\.? ?bal|available balance|trx ?id|tid)(?![a-z])|card\s*(?:ending|no\b|number|\*|x[x\d])|(?:debit|credit|visa|master)\s?card|\byour\s+(?:[a-z]+\s+){0,2}(?:card|wallet)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
         /** Fast, cheap and on Groq's free tier; supports JSON mode. Override with groq.model in local.properties. */
         const val DEFAULT_MODEL = "openai/gpt-oss-20b"
 
@@ -60,7 +73,7 @@ class GroqParser(
 
         val SYSTEM_PROMPT = """
             You read transaction alerts from Pakistani banks and mobile wallets (SMS or app notifications) and reply with one JSON object only.
-            Account numbers, phone numbers, ids and balances were replaced with [ACCOUNT], [PHONE], [ID], [REF], [NUMBER] and [BALANCE].
+            Account numbers, phone numbers, ids, balances, names in greetings, emails and links were replaced with [ACCOUNT], [PHONE], [ID], [REF], [NUMBER], [BALANCE], [NAME], [EMAIL] and [LINK].
             [YOU] is the account holder's own name. Money sent to or received from [YOU] (for example from their bank to their own
             wallet) is an own_transfer with counterparty "[YOU]". Their name heading an alert ("[YOU] A/C ... debited ... from ATM")
             or on a fee does not make it a transfer. Direction still follows the account that sent the alert: "sent to [YOU] ... from

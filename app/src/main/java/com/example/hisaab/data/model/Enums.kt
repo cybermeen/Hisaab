@@ -21,6 +21,8 @@ enum class TxnStatus {
 /** Why a record is waiting in the Review inbox. Shown on the card in words (IR7). */
 enum class ReviewReason(val label: String, val hint: String) {
     CATEGORY_UNCLEAR("Category unclear", "Choose a category."),
+    /** The category is filled in, but only the AI reader suggested it, so the user checks it first. */
+    CATEGORY_GUESSED("Check category", "The AI reader suggested it. Confirm or change it."),
     AMOUNT_UNCLEAR("Amount unclear", "Check the amount."),
     MERCHANT_MISSING("No merchant", "The message did not name one. Choose a category."),
     CASH_WITHDRAWAL("Cash withdrawal", "Moved your own money? Mark it as between own accounts."),

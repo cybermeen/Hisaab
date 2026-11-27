@@ -29,6 +29,25 @@ class SettingsViewModel(private val app: HisaabApplication) : ViewModel() {
     val budgets = app.database.budgetDao().observeForMonth(Months.containing(System.currentTimeMillis()).key)
         .stateIn(viewModelScope, stateIn, emptyList())
 
+    val aiReader = app.settings.aiReader
+    val aiReaderAvailable get() = app.aiReaderAvailable
+    val readPastMessages = app.settings.readPastMessages
+
+    fun setAiReader(on: Boolean) = app.settings.setAiReader(on && app.aiReaderAvailable)
+
+    fun setReadPastMessages(on: Boolean) {
+        app.settings.setReadPastMessages(on)
+        if (!on) {
+            app.undo.show("Only new messages are read from now. Records already added stay.")
+            return
+        }
+        app.applicationScope.launch {
+            runCatching { app.captureEngine.backfillOnce() }.getOrNull()?.let { added ->
+                app.undo.show("Read $added older transaction${if (added == 1) "" else "s"}.")
+            }
+        }
+    }
+
     val isDebugBuild get() = app.isDebugBuild
     val capturePaused = app.settings.capturePaused
     val versionName: String

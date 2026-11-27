@@ -4,6 +4,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.hisaab.data.capture.CaptureProcessor
 import com.example.hisaab.data.capture.CaptureResult
+import com.example.hisaab.data.capture.MessageKind
+import com.example.hisaab.data.capture.ParsedMessage
+import com.example.hisaab.data.capture.SmartParser
 import com.example.hisaab.data.capture.SourceCatalog
 import com.example.hisaab.data.categorize.RuleBasedCategorizer
 import com.example.hisaab.data.db.HisaabDatabase
@@ -129,6 +132,63 @@ class CaptureTest {
         repository.saveRule("KEENU*4471", "Food")
         send(faysal, purchase("300.00", "KEENU*9912"))
         assertEquals("Food", db.transactionDao().getAll().single().category)
+    }
+
+    /** A processor whose AI reader answers with [reply] and counts how often it was asked. */
+    private fun withAiReader(reply: ParsedMessage, asked: () -> Unit = {}) = CaptureProcessor(
+        db, repository, RuleBasedCategorizer(repository::findRuleCategory), { paused },
+        smartParser = SmartParser { _, _ -> asked(); reply },
+    )
+
+    private fun aiPurchase(merchant: String, category: String, institution: String? = null) = ParsedMessage(
+        MessageKind.TRANSACTION, amountMinor = 95_000, direction = Direction.DEBIT, merchant = merchant,
+        confidence = 0.95f, category = category, institution = institution,
+    )
+
+    @Test
+    fun aCategoryOnlyTheAiReaderSuggestedWaitsInReviewFilledIn() = runBlocking {
+        val result = withAiReader(aiPurchase("Zxq Store", "Food")).process(faysal, purchase("950.00", "Zxq Store"), now, "a")
+        assertEquals(CaptureResult.FLAGGED, result)
+        val txn = db.transactionDao().getAll().single()
+        assertEquals(ReviewReason.CATEGORY_GUESSED, txn.reviewReason)
+        assertEquals("Food", txn.category)
+    }
+
+    @Test
+    fun aKnownShopIsCountedWithTheAiReaderOn() = runBlocking {
+        val result = withAiReader(aiPurchase("Imtiaz Super Market", "Shopping")).process(faysal, purchase("950.00", "Imtiaz Super Market"), now, "a")
+        assertEquals(CaptureResult.SAVED, result)
+    }
+
+    @Test
+    fun anOlderMessageNeverReachesTheAiReader() = runBlocking {
+        var asked = 0
+        withAiReader(aiPurchase("Zxq Store", "Food")) { asked++ }
+            .process(faysal, purchase("950.00", "Zxq Store"), now, "a", onPhoneOnly = true)
+        assertEquals(0, asked)
+        assertEquals(ReviewReason.CATEGORY_UNCLEAR, db.transactionDao().getAll().single().reviewReason)
+    }
+
+    @Test
+    fun aSwitchedOffSourceIsNotRead() = runBlocking {
+        db.sourceDao().setEnabled(faysal.id, false)
+        var asked = 0
+        val off = db.sourceDao().get(faysal.id)!!
+        val result = withAiReader(aiPurchase("Zxq Store", "Food")) { asked++ }.process(off, purchase("950.00", "Zxq Store"), now, "a")
+        assertEquals(CaptureResult.SKIPPED, result)
+        assertEquals(0, asked)
+        assertEquals(0, db.transactionDao().count())
+    }
+
+    @Test
+    fun aNamedSenderIsNeverRenamedButANumberIs() = runBlocking {
+        val hbl = SourceCatalog.autoSmsSource("HBL")
+        val number = SourceCatalog.autoSmsSource("8757")
+        db.sourceDao().upsertAll(listOf(hbl, number))
+        withAiReader(aiPurchase("Ali", "Other", institution = "NayaPay")).process(hbl, purchase("950.00", "Ali"), now, "a")
+        withAiReader(aiPurchase("Ali", "Other", institution = "UBL")).process(number, purchase("960.00", "Ali"), now, "b")
+        assertEquals("HBL", db.sourceDao().get(hbl.id)!!.displayName)
+        assertEquals("UBL", db.sourceDao().get(number.id)!!.displayName)
     }
 
     @Test

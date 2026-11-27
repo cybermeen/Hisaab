@@ -11,8 +11,10 @@ import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.model.TxnStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -35,9 +37,36 @@ class OnboardingViewModel(private val app: HisaabApplication) : ViewModel() {
 
     val permissions = app.captureMonitor.permissions
 
-    /** The banks and wallets Hisaab reads. There is no picker: all are read, plus any bank sender found later. */
-    val banks = SourceCatalog.all.filter { it.type == SourceType.BANK }
-    val wallets = SourceCatalog.all.filter { it.type == SourceType.WALLET }
+    /** Every bank and wallet, with whether it is switched on. All start on; set-up and Settings can switch any off. */
+    val sources = app.database.sourceDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val readNewSenders = app.settings.readNewSenders
+    val readPastMessages = app.settings.readPastMessages
+    val aiReader = app.settings.aiReader
+    val aiReaderAvailable get() = app.aiReaderAvailable
+
+    fun setEnabled(source: SourceEntity, enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { app.database.sourceDao().setEnabled(source.id, enabled) }
+    }
+
+    fun setReadNewSenders(on: Boolean) = app.settings.setReadNewSenders(on)
+    fun setReadPastMessages(on: Boolean) = app.settings.setReadPastMessages(on)
+    fun setAiReader(on: Boolean) = app.settings.setAiReader(on)
+
+    /** "Use cash only for now": nothing is read, and set-up is finished. Settings can switch things on later. */
+    fun useCashOnly(done: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val dao = app.database.sourceDao()
+                dao.insertMissing(SourceCatalog.defaults())
+                dao.getAll().filter { it.type != SourceType.CASH }.forEach { dao.setEnabled(it.id, false) }
+            }
+            app.settings.setReadNewSenders(false)
+            app.settings.setReadPastMessages(false)
+            app.settings.setAiReader(false)
+            finish()
+            done()
+        }
+    }
 
     init { reload() }
 
@@ -49,7 +78,11 @@ class OnboardingViewModel(private val app: HisaabApplication) : ViewModel() {
         }
     }
 
-    fun refreshPermissions() = app.captureMonitor.refresh()
+    fun refreshPermissions() {
+        app.captureMonitor.refresh()
+        // "New messages only" counts from the moment something is first allowed.
+        permissions.value.let { if (it.smsGranted || it.notificationAccessGranted) app.settings.captureFrom() }
+    }
 
     /** Reads the inbox for the last 24 hours and summarises what it found (S6). */
     fun runFirstSync() {
@@ -67,7 +100,7 @@ class OnboardingViewModel(private val app: HisaabApplication) : ViewModel() {
                 needReview = review,
                 sources = app.database.sourceDao().getAll().associateBy { it.id },
             )
-            // Then read up to six months of older alerts in the background, so Insights has history from day one.
+            // Then, if past messages were asked for, read up to six months of older alerts so Insights has history.
             app.applicationScope.launch {
                 runCatching { app.captureEngine.backfillOnce() }.getOrNull()?.let { added ->
                     if (added > 0) app.undo.show("Read $added older transaction${if (added == 1) "" else "s"} for Insights.")

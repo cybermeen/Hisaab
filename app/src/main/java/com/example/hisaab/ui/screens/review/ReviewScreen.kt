@@ -28,9 +28,9 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hisaab.data.model.Categories
+import com.example.hisaab.data.model.ReviewReason
 import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.model.TxnStatus
 import com.example.hisaab.ui.appViewModel
@@ -67,6 +68,8 @@ fun ReviewScreen(
     vm: ReviewViewModel = appViewModel { _, app -> ReviewViewModel(app) },
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    // Categories picked on the cards, kept here so that a swipe confirms the same choice as the button.
+    val picks = remember { mutableStateMapOf<String, String>() }
     Column(Modifier.fillMaxSize()) {
         HisaabTopBar("Needs review", onBack)
         if (state.items.isEmpty() && !state.loading) {
@@ -87,11 +90,13 @@ fun ReviewScreen(
             val (duplicates, unclear) = state.items.partition { it.status == TxnStatus.POSSIBLE_DUPLICATE }
             if (unclear.isNotEmpty()) {
                 item(key = "h-unclear") { GroupHeader("Unclear", "${unclear.size} · swipe right to confirm") }
-                items(unclear, key = { it.txnId }) { txn -> SwipeToConfirm(txn, vm) { ReviewCard(txn, state, vm, onEdit, onCompare) } }
+                items(unclear, key = { it.txnId }) { txn ->
+                    SwipeToConfirm(txn, onConfirm = { vm.confirm(txn, picks[txn.txnId]) }) { ReviewCard(txn, state, vm, picks, onEdit, onCompare) }
+                }
             }
             if (duplicates.isNotEmpty()) {
                 item(key = "h-dup") { GroupHeader("Possible duplicates", "${duplicates.size} · compare before deciding") }
-                items(duplicates, key = { it.txnId }) { txn -> ReviewCard(txn, state, vm, onEdit, onCompare) }
+                items(duplicates, key = { it.txnId }) { txn -> ReviewCard(txn, state, vm, picks, onEdit, onCompare) }
             }
         }
     }
@@ -111,11 +116,11 @@ private fun GroupHeader(title: String, caption: String) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeToConfirm(txn: TransactionEntity, vm: ReviewViewModel, content: @Composable () -> Unit) {
+private fun SwipeToConfirm(txn: TransactionEntity, onConfirm: () -> Unit, content: @Composable () -> Unit) {
     val canSwipe = txn.category != null
     val swipe = rememberSwipeToDismissBoxState()
     LaunchedEffect(swipe.currentValue) {
-        if (swipe.currentValue == SwipeToDismissBoxValue.StartToEnd) vm.confirm(txn)
+        if (swipe.currentValue == SwipeToDismissBoxValue.StartToEnd) onConfirm()
     }
     SwipeToDismissBox(
         state = swipe,
@@ -137,9 +142,17 @@ private fun SwipeToConfirm(txn: TransactionEntity, vm: ReviewViewModel, content:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReviewCard(txn: TransactionEntity, state: ReviewUiState, vm: ReviewViewModel, onEdit: (String) -> Unit, onCompare: (String) -> Unit) {
+private fun ReviewCard(
+    txn: TransactionEntity,
+    state: ReviewUiState,
+    vm: ReviewViewModel,
+    picks: SnapshotStateMap<String, String>,
+    onEdit: (String) -> Unit,
+    onCompare: (String) -> Unit,
+) {
     val isDuplicate = txn.status == TxnStatus.POSSIBLE_DUPLICATE
-    var picked by remember(txn.txnId) { mutableStateOf<String?>(null) }
+    val picked = picks[txn.txnId]
+    val suggested = txn.reviewReason == ReviewReason.CATEGORY_GUESSED
     val needsCategory = txn.category == null && picked == null
     Card {
         TransactionRow(txn.toRowData(state.sources))
@@ -149,9 +162,9 @@ private fun ReviewCard(txn: TransactionEntity, state: ReviewUiState, vm: ReviewV
                 PrimaryButton("Compare", { onCompare(txn.groupId ?: txn.txnId) })
                 DangerButton("Not mine", { vm.notMine(txn) }, soft = true)
             } else {
-                if (txn.category == null) {
-                    Text("Choose a category", style = MaterialTheme.typography.labelMedium, color = InkMuted)
-                    CategoryPicker(picked, { picked = it })
+                if (txn.category == null || suggested) {
+                    Text(if (suggested) "Category" else "Choose a category", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                    CategoryPicker(picked ?: txn.category, { picks[txn.txnId] = it })
                 }
                 PrimaryButton("Confirm", { vm.confirm(txn, picked) }, enabled = !needsCategory)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -76,6 +76,10 @@ class PrivacyViewModel(private val app: HisaabApplication) : ViewModel() {
     private val whileSubscribed = SharingStarted.WhileSubscribed(5_000)
 
     val capturePaused = app.settings.capturePaused
+    val aiReader = app.settings.aiReader
+    val aiReaderAvailable get() = app.aiReaderAvailable
+    val readPastMessages = app.settings.readPastMessages
+    fun setAiReader(on: Boolean) = app.settings.setAiReader(on && app.aiReaderAvailable)
     val sources = app.database.sourceDao().observeAll().stateIn(viewModelScope, whileSubscribed, emptyList())
     val status = app.captureMonitor.status.stateIn(viewModelScope, whileSubscribed, com.example.hisaab.data.capture.CaptureStatusInfo())
 
@@ -111,13 +115,20 @@ class PrivacyViewModel(private val app: HisaabApplication) : ViewModel() {
 }
 
 @Composable
-fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewModel = appViewModel { _, app -> PrivacyViewModel(app) }) {
+fun PrivacyScreen(
+    onBack: () -> Unit,
+    onDeleted: () -> Unit,
+    onSources: () -> Unit,
+    vm: PrivacyViewModel = appViewModel { _, app -> PrivacyViewModel(app) },
+) {
+    val aiReader by vm.aiReader.collectAsStateWithLifecycle()
+    val readPast by vm.readPastMessages.collectAsStateWithLifecycle()
     val paused by vm.capturePaused.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     val counts by vm.last24h.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    val digital = sources.filter { it.type != SourceType.CASH }
+    val digital = sources.filter { it.type != SourceType.CASH && it.enabled }
     val hasInternet = remember { vm.hasInternetPermission }
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -125,9 +136,9 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
         val active = !paused && status.overall != CaptureStatus.DISCONNECTED
         StatusCard(
             good = active,
-            title = if (paused) "Capture paused" else if (status.overall == CaptureStatus.DISCONNECTED) "Capture needs attention" else "Capturing locally",
-            body = if (paused) "New alerts are ignored. Existing records stay on this phone."
-            else "Only bank and wallet alerts are read. Records stay on this phone.",
+            title = if (paused) "Capture paused" else if (status.overall == CaptureStatus.DISCONNECTED) "Capture needs attention" else "Capture on",
+            body = if (paused) "New alerts are ignored. Your existing records are kept."
+            else "Only bank and wallet alerts are read. Your records are stored on this phone.",
         )
 
         Spacer(Modifier.height(16.dp))
@@ -141,7 +152,14 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
             digital.forEach { SourceReadRow(it, counts[it.id] ?: 0) }
         }
         Spacer(Modifier.height(8.dp))
-        Text("New bank senders are added here when they first send an alert. Cash is added by hand.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Text(
+            (if (readPast) "Past and new messages are read." else "Only new messages are read.") + " Cash is added by hand.",
+            style = MaterialTheme.typography.bodySmall,
+            color = InkMuted,
+        )
+        androidx.compose.material3.TextButton(onClick = onSources, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Choose banks and wallets", color = com.example.hisaab.ui.theme.Teal)
+        }
 
         Spacer(Modifier.height(16.dp))
         Text("What we never read", style = MaterialTheme.typography.titleMedium)
@@ -175,7 +193,14 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
             )
             if (hasInternet) {
                 Text(
-                    "AI reader: the text of each bank or wallet alert that mentions money is sent to Groq, which picks out the amount, who was paid and a category. Account, card and phone numbers, ids, balances and your own name (Settings › Your name) are replaced with placeholders before it is sent. OTPs and personal messages are never sent.",
+                    if (aiReader) {
+                        "AI reader is on: the text of each new bank or wallet alert that mentions money is sent to Groq, which picks out " +
+                            "the amount, who was paid and a category. Account, card and phone numbers, ID numbers, balances, emails and " +
+                            "your own name (Settings › Your name) are hidden first. Shop names and other people's names are sent. " +
+                            "Messages with an OTP or password, messages from people and past messages are never sent."
+                    } else {
+                        "AI reader is off: your messages are read on this phone and none of their text is sent."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
@@ -204,6 +229,26 @@ fun PrivacyScreen(onBack: () -> Unit, onDeleted: () -> Unit, vm: PrivacyViewMode
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
             )
+        }
+
+        if (vm.aiReaderAvailable) {
+            Spacer(Modifier.height(12.dp))
+            Card {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("AI reader", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (aiReader) "On · alert text is sent to Groq" else "Off · nothing from messages is sent",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HisaabSwitch(aiReader, vm::setAiReader, "AI reader")
+                }
+            }
         }
 
         Spacer(Modifier.height(12.dp))

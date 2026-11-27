@@ -272,6 +272,10 @@ interface SourceDao {
     @Query("UPDATE sources SET paused = :paused WHERE id = :id")
     suspend fun setPaused(id: String, paused: Boolean)
 
+    /** A switched-off source is not read at all. */
+    @Query("UPDATE sources SET enabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(id: String, enabled: Boolean)
+
     @Query("DELETE FROM sources")
     suspend fun deleteAll()
 }

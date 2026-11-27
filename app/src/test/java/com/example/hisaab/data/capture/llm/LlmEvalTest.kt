@@ -6,8 +6,10 @@ import com.example.hisaab.data.capture.MessageKind
 import com.example.hisaab.data.capture.MessageParser
 import com.example.hisaab.data.capture.OwnAccounts
 import com.example.hisaab.data.capture.ParsedMessage
+import com.example.hisaab.data.capture.SourceCatalog
 import com.example.hisaab.data.categorize.RuleBasedCategorizer
 import com.example.hisaab.data.model.Direction
+import com.example.hisaab.data.model.ReviewReason
 import com.example.hisaab.data.model.SourceEntity
 import com.example.hisaab.data.model.SourceType
 import kotlinx.coroutines.runBlocking
@@ -39,6 +41,9 @@ class LlmEvalTest {
 
     private class Sample(val id: String, val from: String, val sender: String, val text: String, val expect: JSONObject, val note: String?, val owner: String?)
 
+    /** How many Groq-read messages waited in Review only to confirm a suggested category. */
+    private var heldForCategory = 0
+
     private data class Field(val name: String, val ok: Boolean?, val wanted: String, val got: String)
 
     @Test fun groqReaderAccuracy() = runBlocking {
@@ -61,7 +66,9 @@ class LlmEvalTest {
         val started = System.currentTimeMillis()
 
         samples.forEachIndexed { i, s ->
-            val source = SourceEntity("eval:${s.sender}", s.sender, if (s.from == "app") SourceType.WALLET else SourceType.BANK, s.sender)
+            // The same source the app would use: a listed bank, or an automatic one for any other SMS sender.
+            val source = if (s.from == "app") SourceEntity("eval:${s.sender}", s.sender, SourceType.WALLET, s.sender)
+            else SourceCatalog.bankForSender(s.sender)?.toEntity() ?: SourceCatalog.autoSmsSource(s.sender)
             client.lastError = null
             // A sample's "owner" is the name the user saved in Settings > Your name.
             owners = s.owner?.let(OwnAccounts::parse).orEmpty()
@@ -93,9 +100,14 @@ class LlmEvalTest {
         MessageKind.OTP, MessageKind.PROMOTIONAL, MessageKind.NOT_A_PAYMENT -> "ignored"
         MessageKind.UNREADABLE -> "unreadable"
         MessageKind.TRANSACTION -> {
-            val reason = CaptureProcessor.reviewReason(p, finalCategory(p))
-            if (reason == null) "saved" else "review"
+            if (reviewOf(p) == null) "saved" else "review"
         }
+    }
+
+    /** The Review reason the app would give, including "only the AI reader suggested this category". */
+    private fun reviewOf(p: ParsedMessage): ReviewReason? {
+        val known = p.merchant?.let { runBlocking { categorizer.categorize(it) } }
+        return CaptureProcessor.reviewReason(p, finalCategory(p), CaptureProcessor.isGuess(p, known, p.direction ?: Direction.DEBIT))
     }
 
     private fun finalCategory(p: ParsedMessage): String? =
@@ -114,8 +126,11 @@ class LlmEvalTest {
         if (e.has("outcome")) {
             val wanted = e.getJSONArray("outcome").strings()
             val got = outcomeOf(p)
-            fields += Field("outcome", got in wanted, wanted.joinToString("/"), got +
-                (if (p?.kind == MessageKind.TRANSACTION) CaptureProcessor.reviewReason(p, finalCategory(p))?.let { " ($it)" } ?: "" else ""))
+            val reason = p?.takeIf { it.kind == MessageKind.TRANSACTION }?.let(::reviewOf)
+            // Holding a read message only so the user can confirm a suggested category is intended, whatever the sample expects.
+            val ok = got in wanted || (reason == ReviewReason.CATEGORY_GUESSED && "saved" in wanted)
+            fields += Field("outcome", ok, wanted.joinToString("/"), got + (reason?.let { " ($it)" } ?: ""))
+            if (reason == ReviewReason.CATEGORY_GUESSED) heldForCategory++
         }
         if (kind != "transaction" || p?.kind != MessageKind.TRANSACTION) return fields
 
@@ -172,6 +187,7 @@ class LlmEvalTest {
             names.forEach { appendLine("| $it | ${pct(llm, it)} | ${pct(baseline, it)} |") }
             appendLine()
             appendLine("`outcome` is what the app would do: saved, held in Review, or ignored. Samples in `testing/llm-eval/samples.jsonl`.")
+            appendLine("$heldForCategory transaction(s) waited in Review only to confirm a suggested category; that counts as right where \"saved\" was expected.")
             appendLine()
             val wrong = rows.filter { (_, f) -> f.any { it.ok == false } }
             appendLine("## Wrong (${wrong.size})")

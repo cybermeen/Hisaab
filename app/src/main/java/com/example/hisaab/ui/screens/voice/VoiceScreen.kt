@@ -250,7 +250,7 @@ private fun Tips() {
         Step(4, "For an earlier day, say “yesterday”, “3 days ago” or “Monday”.")
         Step(5, "You can edit anything in the list before saving.")
         Text(
-            "Speech is turned into text by your phone's speech service, which usually sends audio to Google. Hisaab keeps only the text. Everything else stays on your phone.",
+            "Speech is turned into text by your phone's speech service, which usually sends audio to Google. Hisaab keeps only the text.",
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )

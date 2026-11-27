@@ -6,6 +6,7 @@ import com.example.hisaab.data.capture.CaptureEngine
 import com.example.hisaab.data.capture.CaptureMonitor
 import com.example.hisaab.data.capture.CaptureProcessor
 import com.example.hisaab.data.capture.OwnAccounts
+import com.example.hisaab.data.capture.SmartParser
 import com.example.hisaab.data.capture.llm.GroqParser
 import com.example.hisaab.data.categorize.RuleBasedCategorizer
 import com.example.hisaab.data.db.HisaabDatabase
@@ -34,9 +35,14 @@ class HisaabApplication : Application() {
     /** Settings > Your name, as a list of spellings. */
     private val ownerNames: () -> List<String> = { OwnAccounts.parse(settings.ownerNames.value) }
 
-    /** Reads alerts with an LLM when a Groq key is set in local.properties (groq.apiKey); otherwise null. */
-    private val smartParser by lazy {
-        BuildConfig.GROQ_API_KEY.takeIf { it.isNotBlank() }?.let { GroqParser(it, GroqParser.modelsFor(BuildConfig.GROQ_MODEL), ownerNames) }
+    /** Whether this build can offer the AI reader at all: it needs a Groq key in local.properties (groq.apiKey). */
+    val aiReaderAvailable: Boolean get() = BuildConfig.GROQ_API_KEY.isNotBlank()
+
+    /** Reads alerts with an LLM, only while the user has the AI reader switched on. */
+    private val smartParser: SmartParser? by lazy {
+        if (!aiReaderAvailable) return@lazy null
+        val groq = GroqParser(BuildConfig.GROQ_API_KEY, GroqParser.modelsFor(BuildConfig.GROQ_MODEL), ownerNames)
+        SmartParser { text, source -> if (settings.aiReader.value) groq.parse(text, source) else null }
     }
     private val captureProcessor by lazy {
         CaptureProcessor(database, repository, categorizer, isCapturePaused = { settings.capturePaused.value }, smartParser = smartParser, ownerNames = ownerNames)

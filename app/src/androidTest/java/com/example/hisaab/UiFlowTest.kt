@@ -24,6 +24,8 @@ import com.example.hisaab.data.model.BudgetEntity
 import com.example.hisaab.data.model.Categories
 import com.example.hisaab.data.model.Channel
 import com.example.hisaab.data.model.Direction
+import com.example.hisaab.data.model.ReviewReason
+import com.example.hisaab.data.model.SourceType
 import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.model.TxnStatus
 import com.example.hisaab.data.seed.DemoData
@@ -256,6 +258,99 @@ class UiFlowTest {
             rule.waitForIdle()
         }
         rule.onNodeWithText("Top categories").assertIsDisplayed()
+    }
+
+    /** Relaunches the app as a new install, before set-up. */
+    private fun startSetUp() {
+        scenario?.close()
+        runBlocking { app.database.clearAllTables() }
+        app.settings.resetAll()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    private fun tap(text: String) {
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText(text).onFirst().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun sees(text: String) {
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Home with an empty ledger: its add button is there. */
+    private fun seesHome() = rule.waitUntil(10_000) {
+        rule.onAllNodes(hasContentDescription("Add a cash expense")).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun setUpAsksForSourcesPastMessagesAndTheAiReaderAllOffByDefault() {
+        startSetUp()
+        tap("Get started")
+        sees("Use cash only for now")
+        tap("Continue")
+        sees("Which messages?")
+        rule.onNodeWithText("Past messages too").performScrollTo().performClick()
+        assertTrue(app.settings.readPastMessages.value)
+        rule.onNodeWithText("Only new messages").performScrollTo().performClick()
+        assertTrue(!app.settings.readPastMessages.value)
+        tap("Skip")
+        sees("Read wallet alerts")
+        tap("Skip")
+        sees("AI reader (optional)")
+        assertTrue(!app.settings.aiReader.value)
+        tap("Continue")
+        sees("Keep capture running")
+        tap("Skip")
+        sees("Ready for new alerts")
+        tap("Done")
+        seesHome()
+        assertTrue(app.settings.onboardingComplete.value)
+    }
+
+    @Test
+    fun useCashOnlySwitchesEverySourceOffAndFinishesSetUp() {
+        startSetUp()
+        tap("Get started")
+        tap("Use cash only for now")
+        seesHome()
+        val sources = runBlocking { app.database.sourceDao().getAll() }
+        assertTrue(sources.filter { it.type != SourceType.CASH }.none { it.enabled })
+        assertTrue(!app.settings.readNewSenders.value)
+    }
+
+    @Test
+    fun settingsOffersBanksPastMessagesAndTheAiReader() {
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Past messages").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("AI reader").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Banks and wallets").performScrollTo().performClick()
+        sees("Read new bank senders")
+    }
+
+    @Test
+    fun aSuggestedCategoryCanBeChangedOnTheReviewCard() {
+        val now = System.currentTimeMillis()
+        runBlocking {
+            app.database.clearAllTables()
+            DemoData.seedIfEmpty(app.database)
+            app.database.transactionDao().getAll().forEach {
+                if (it.status != TxnStatus.CONFIRMED) app.database.transactionDao().update(it.copy(status = TxnStatus.REJECTED))
+            }
+            app.database.transactionDao().insert(
+                TransactionEntity(
+                    txnId = "txn_guess1", amountMinor = 95_000, direction = Direction.DEBIT, occurredAt = now - 60_000, merchant = "Zxq Store",
+                    category = "Food", sourceId = "cash", channel = Channel.SMS, status = TxnStatus.UNCLEAR,
+                    reviewReason = ReviewReason.CATEGORY_GUESSED, createdAt = now, updatedAt = now,
+                )
+            )
+        }
+        rule.onNodeWithText("review ·", substring = true).performClick()
+        sees("Check category")
+        rule.onAllNodesWithText("Shopping").onFirst().performScrollTo().performClick()
+        rule.onNodeWithText("Confirm").performScrollTo().performClick()
+        rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().get("txn_guess1") }?.status == TxnStatus.CONFIRMED }
+        assertEquals("Shopping", runBlocking { app.database.transactionDao().get("txn_guess1") }!!.category)
     }
 
     @Test

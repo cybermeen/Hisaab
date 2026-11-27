@@ -50,13 +50,15 @@ class CaptureProcessor(
         replayGuardBefore: Long? = null,
         /** The one-time history read: on-phone parser only, and earlier months keep clear records only. */
         backfill: Boolean = false,
+        /** The message must not leave the phone (it arrived before capture was allowed). */
+        onPhoneOnly: Boolean = false,
     ): CaptureResult {
         if (isCapturePaused() || source.paused || !source.enabled) return CaptureResult.SKIPPED
         // An older month's message that would need the user's attention is left out: it would never count anyway, and
         // months of old items would bury this month's Review inbox and capture log.
         val oldHistory = backfill && receivedAt < Months.containing(clock()).start
 
-        val smart = if (backfill) null else smartParser?.parse(text, source)
+        val smart = if (backfill || onPhoneOnly) null else smartParser?.parse(text, source)
         val parsed = OwnAccounts.apply(smart ?: MessageParser.parse(text, source.id), ownerNames())
         // Which reader answered, never the message itself.
         android.util.Log.d(TAG, "${source.id}: ${if (smart != null) "groq" else "on-phone parser"} -> ${parsed.kind}")
@@ -87,11 +89,13 @@ class CaptureProcessor(
             ) > 0
         ) return CaptureResult.REPLAY
         val merchant = parsed.merchant ?: if (parsed.isCashWithdrawal && direction == Direction.DEBIT) Forecasts.CASH_WITHDRAWAL else fallbackMerchant(source, direction)
-        val category = chooseCategory(parsed, parsed.merchant?.let { categorizer.categorize(it) })
+        val known = parsed.merchant?.let { categorizer.categorize(it) }
+        val category = chooseCategory(parsed, known)
         nameAutoSource(source, parsed.institution)
         // For history, a clear payment whose only gap is the category still counts (income has no spending category,
         // and an unknown shop can be categorised later); anything less certain is left out.
-        val reason = reviewReason(parsed, category).takeUnless { oldHistory && it == ReviewReason.CATEGORY_UNCLEAR }
+        val reason = reviewReason(parsed, category, guessed = smart != null && isGuess(parsed, known, direction))
+            .takeUnless { oldHistory && it == ReviewReason.CATEGORY_UNCLEAR }
         if (oldHistory && reason != null) return CaptureResult.SKIPPED
 
         android.util.Log.d(TAG, "${source.id}: ${direction.name.lowercase()} category=$category own=${parsed.isTransferLike} review=${reason ?: "none"} confidence=${parsed.confidence}")
@@ -176,6 +180,12 @@ class CaptureProcessor(
     /** A sender found automatically is shown by its short code until the reader names its bank ("8288" -> "HBL"). */
     private suspend fun nameAutoSource(source: SourceEntity, institution: String?) {
         if (institution.isNullOrBlank() || !source.id.startsWith(SourceCatalog.SMS_PREFIX) || source.displayName != source.identifier) return
+        // Only a number needs a name. A sender such as "HBL" already has one, and a message that merely mentions a
+        // wallet ("sent to ALI NAYAPAY") must not rename the bank that sent it.
+        val sender = source.identifier.orEmpty()
+        val isShortCode = sender.isNotEmpty() && sender.all { it.isDigit() }
+        val namesAWallet = SourceCatalog.all.any { it.type == SourceType.WALLET && institution.contains(it.name, ignoreCase = true) }
+        if (!isShortCode || namesAWallet) return
         db.sourceDao().rename(source.id, institution.take(40))
     }
 
@@ -201,13 +211,22 @@ class CaptureProcessor(
             else -> known?.category
         }
 
+        /**
+         * Whether the category is only the AI reader's suggestion: no rule or known place backs it, and any everyday
+         * keyword disagrees. Only spending is checked, because money received has no spending category.
+         */
+        fun isGuess(parsed: ParsedMessage, known: Categorization?, direction: Direction): Boolean =
+            direction == Direction.DEBIT && !parsed.isTransferLike && parsed.category != null &&
+                (known == null || (known.source == CategorySource.KEYWORD && known.category != parsed.category))
+
         /** Why a read transaction must wait in Review, or null when it is clear enough to count straight away. */
-        fun reviewReason(parsed: ParsedMessage, category: String?): ReviewReason? = when {
+        fun reviewReason(parsed: ParsedMessage, category: String?, guessed: Boolean = false): ReviewReason? = when {
             parsed.ambiguousAmount || parsed.direction == null -> ReviewReason.AMOUNT_UNCLEAR
             parsed.isCashWithdrawal -> ReviewReason.CASH_WITHDRAWAL
             parsed.merchant == null -> ReviewReason.MERCHANT_MISSING
             category == null && !parsed.isTransferLike -> ReviewReason.CATEGORY_UNCLEAR
             parsed.confidence < MessageParser.CONFIDENT -> ReviewReason.AMOUNT_UNCLEAR
+            guessed -> ReviewReason.CATEGORY_GUESSED
             else -> null
         }
         const val CLASH_WINDOW_MS = 120_000L

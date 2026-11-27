@@ -13,9 +13,11 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * The entry point for everything that arrives from outside: SMS, notifications, and the catch-up read
- * of the inbox. There is no source picker: every bank-style SMS sender is read (people's phone numbers never
- * are), and notifications only from the built-in wallet apps. A sender that is not built in becomes a source
- * the first time it sends a message that looks like money.
+ * of the inbox. Bank-style SMS senders are found automatically (people's phone numbers are never read), and
+ * notifications are read only from the built-in wallet apps. The user can switch any of them off. A sender that is
+ * not built in becomes a source the first time it sends a message that looks like money.
+ *
+ * Unless the user asked for past messages to be read, nothing that arrived before they allowed capture is read.
  */
 class CaptureEngine(
     private val context: Context,
@@ -64,7 +66,9 @@ class CaptureEngine(
         val sender = address?.trim().orEmpty()
         if (sender.isEmpty() || SourceCatalog.isPersonalNumber(sender)) return null
         SourceCatalog.bankForSender(sender)?.let { return remember(it.toEntity()) }
-        if (!MessageParser.looksLikeMoney(body)) return null
+        // A sender saved earlier and switched off since: hand it back so the processor skips it.
+        db.sourceDao().get(SourceCatalog.autoSmsSource(sender).id)?.let { return it }
+        if (!settings.readNewSenders.value || !MessageParser.looksLikeMoney(body)) return null
         // Follow the Settings "Bank SMS" switch: if every bank is paused, a new sender starts paused too.
         val banks = enabled.filter { it.type == SourceType.BANK }
         return remember(SourceCatalog.autoSmsSource(sender, paused = banks.isNotEmpty() && banks.all { it.paused }))
@@ -77,7 +81,7 @@ class CaptureEngine(
     /** Whether a notification from this app should be read at all. Checked before its text is touched. */
     suspend fun isWatchedPackage(packageName: String?): Boolean {
         ensureLoaded()
-        return walletSource(packageName) != null
+        return walletSource(packageName)?.enabled == true
     }
 
     /**
@@ -90,17 +94,22 @@ class CaptureEngine(
     ): CaptureResult {
         ensureLoaded()
         val source = smsSource(address, body) ?: return CaptureResult.SKIPPED
-        return processor.process(source, body, receivedAt, fingerprintSeed = smsSeed(sentAt, receivedAt), replayGuardBefore = replayGuardBefore, backfill = backfill)
+        // Only catch-up can bring in an older message; one from before capture was allowed never goes to the AI reader.
+        val older = replayGuardBefore != null && receivedAt < settings.captureFrom()
+        return processor.process(
+            source, body, receivedAt, fingerprintSeed = smsSeed(sentAt, receivedAt), replayGuardBefore = replayGuardBefore,
+            backfill = backfill, onPhoneOnly = older,
+        )
     }
 
     /**
-     * Once per install: reads the last [BACKFILL_DAYS] of bank SMS so Insights has history to work from (monthly bills,
+     * Only when the user asked for past messages, and once: reads the last [BACKFILL_DAYS] of bank SMS so Insights has history to work from (monthly bills,
      * expected income, unusual payments) instead of starting empty. Uses the on-phone parser only, so it costs none of
      * the Groq daily budget, and keeps only clear records from earlier months (see [CaptureProcessor.process]).
      * Returns how many records it added, or null when it has already run or SMS access is not granted.
      */
     suspend fun backfillOnce(): Int? {
-        if (settings.backfillDone || !CaptureMonitor.smsGranted(context)) return null
+        if (!settings.readPastMessages.value || settings.backfillDone || !CaptureMonitor.smsGranted(context)) return null
         val added = catchUp(since = System.currentTimeMillis() - BACKFILL_DAYS * DAY_MS, backfill = true)
         settings.backfillDone = true
         return added
@@ -109,6 +118,8 @@ class CaptureEngine(
     suspend fun onNotification(packageName: String?, text: String, postedAt: Long): CaptureResult {
         ensureLoaded()
         val source = walletSource(packageName) ?: return CaptureResult.SKIPPED
+        // An alert that was already showing before capture was allowed is a past message too.
+        if (!settings.readPastMessages.value && postedAt < settings.captureFrom() - CLOCK_SLACK_MS) return CaptureResult.SKIPPED
         // A wallet may re-post the same notification; one-minute buckets stop that creating copies.
         return processor.process(source, text, postedAt, fingerprintSeed = (postedAt / 60_000).toString())
     }
@@ -128,12 +139,13 @@ class CaptureEngine(
         if (!CaptureMonitor.smsGranted(context)) return@withLock 0
         ensureLoaded()
         val startedAt = System.currentTimeMillis()
+        val from = if (settings.readPastMessages.value) since else maxOf(since, settings.captureFrom())
         var added = 0
         val cursor = context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
             arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.DATE_SENT),
             "${Telephony.Sms.DATE} > ?",
-            arrayOf(since.toString()),
+            arrayOf(from.toString()),
             "${Telephony.Sms.DATE} ASC",
         ) ?: return@withLock 0
         cursor.use {
@@ -152,6 +164,9 @@ class CaptureEngine(
 
     companion object {
         private const val DAY_MS = 24 * 60 * 60 * 1000L
+
+        /** A notification posted this close to the moment capture was allowed counts as new. */
+        private const val CLOCK_SLACK_MS = 60_000L
 
         /** How far back the one-time backfill reads: enough for three or more monthly cycles. */
         const val BACKFILL_DAYS = 183L

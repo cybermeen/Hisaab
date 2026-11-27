@@ -102,7 +102,7 @@ class TransactionRepository(
      */
     suspend fun markOwnTransfers(owners: List<String>): Int {
         if (owners.isEmpty()) return 0
-        val unclearOnlyForPayee = setOf(ReviewReason.CATEGORY_UNCLEAR, ReviewReason.MERCHANT_MISSING)
+        val unclearOnlyForPayee = setOf(ReviewReason.CATEGORY_UNCLEAR, ReviewReason.CATEGORY_GUESSED, ReviewReason.MERCHANT_MISSING)
         val matches = tx.getAll().filter {
             (it.status == TxnStatus.CONFIRMED || it.status == TxnStatus.UNCLEAR) && !it.isTransfer &&
                 it.reviewReason != ReviewReason.CASH_WITHDRAWAL && OwnAccounts.isOwner(it.merchant, owners)

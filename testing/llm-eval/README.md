@@ -23,7 +23,8 @@ requests a day, so the full set takes around 20 minutes and uses about 160 of th
 
 ## 2. See them in the app
 
-Start the emulator, install the debug build (`./gradlew installDebug`), then:
+Start the emulator, install the debug build (`./gradlew installDebug`), finish set-up with SMS access allowed
+and the AI reader turned on (it is off until you choose it; also in Settings), then:
 
 ```bash
 python3 testing/llm-eval/send_to_emulator.py hbl- sada- --delay 8
