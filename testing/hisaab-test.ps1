@@ -65,5 +65,5 @@ function EmuSms($body) { adb emu sms send 1234 $body; Write-Host "Emulator SMS s
 # Fills an EMPTY ledger with the Figma sample data (Home: Rs 18,420 of Rs 25,000, 3 need review, Rs 2,400 not counted).
 function Demo    { adb shell "am broadcast -n $rcv -a $pkg.DEBUG_DEMO" | Out-Null; Write-Host "Demo data requested (only loads into an empty ledger)" }
 
-# NFR1: the APK must not request INTERNET. Point it at the APK you will hand in. Prints nothing for INTERNET = good.
+# Prints whether the APK requests INTERNET. It does: only the Groq message reader uses it.
 function CheckNoInternet($apk) { & "$env:LOCALAPPDATA\Android\Sdk\build-tools\$((Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\build-tools" | Sort-Object Name | Select-Object -Last 1).Name)\aapt2.exe" dump permissions $apk }

@@ -24,5 +24,5 @@ atm()        { sms HBL "Rs 800 withdrawn at ATM Gulshan from your account."; }
 test_bank()  { adb shell "am broadcast -n $rcv -a $pkg.DEBUG_TEST_SOURCES --es sender 1234" >/dev/null; echo "Test bank (sender 1234) added"; }
 emu_sms()    { adb emu sms send 1234 "$1"; }
 demo()       { adb shell "am broadcast -n $rcv -a $pkg.DEBUG_DEMO" >/dev/null; echo "Demo data requested"; }
-# NFR1: prints the APK's permissions; INTERNET must NOT be listed.
+# Prints the APK's permissions. INTERNET is listed (used only by the Groq message reader).
 check_no_internet() { "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/aapt2 dump permissions "$1"; }
