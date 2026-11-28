@@ -15,6 +15,7 @@ import androidx.compose.runtime.SideEffect
 import android.net.Uri
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -31,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +51,7 @@ import androidx.navigation.navArgument
 import com.example.hisaab.HisaabApplication
 import com.example.hisaab.MainActivity
 import com.example.hisaab.ui.components.AppIcons
+import com.example.hisaab.ui.components.RulePromptSheet
 import com.example.hisaab.ui.components.UndoToast
 import com.example.hisaab.ui.screens.budget.BudgetScreen
 import com.example.hisaab.ui.screens.detail.DetailScreen
@@ -134,6 +135,7 @@ fun HisaabApp(openTarget: String? = null, onOpenHandled: () -> Unit = {}) {
     val currentDestination = backStackEntry?.destination
     val showBottomBar = TopLevelDestination.entries.any { top -> currentDestination?.hierarchy?.any { it.route == top.route } == true }
     val toast by app.undo.toast.collectAsStateWithLifecycle()
+    val rulePrompt by app.rulePrompts.prompt.collectAsStateWithLifecycle()
     val startDestination = remember { if (app.settings.onboardingComplete.value) TopLevelDestination.Home.route else Routes.WELCOME }
 
     // A tap on the home-screen widget opens the expense form or voice entry once setup is done.
@@ -199,24 +201,22 @@ fun HisaabApp(openTarget: String? = null, onOpenHandled: () -> Unit = {}) {
             }
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
-            NavHost(navController = navController, startDestination = startDestination) {
-                appGraph(navController)
+        // The Undo message takes its own space under the screen, so it never covers a button such as Save.
+        Column(Modifier.fillMaxSize().padding(innerPadding)) {
+            Box(Modifier.weight(1f)) {
+                NavHost(navController = navController, startDestination = startDestination) {
+                    appGraph(navController)
+                }
             }
             toast?.let {
-                UndoToast(
-                    state = it,
-                    onUndo = app.undo::undo,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 16.dp, end = if (showBottomBar) 88.dp else 16.dp, bottom = 16.dp),
-                )
+                UndoToast(state = it, onUndo = app.undo::undo, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
     }
     if (darkTop) {
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(BarDark))
     }
+    rulePrompt?.let { RulePromptSheet(it, app.rulePrompts::answer, app.rulePrompts::dismiss) }
     }
 }
 
@@ -289,17 +289,12 @@ private fun androidx.navigation.NavGraphBuilder.appGraph(nav: NavHostController)
             onCaptureHealth = { nav.navigate(Routes.CAPTURE_HEALTH) },
             onRules = { nav.navigate(Routes.RULES) },
             onSources = { nav.navigate(Routes.SOURCES) },
+            onDeleted = { nav.navigate(Routes.WELCOME) { popUpTo(0) } },
         )
     }
 
     // Secondary screens
-    composable(Routes.PRIVACY) {
-        PrivacyScreen(
-            onBack = { nav.popBackStack() },
-            onDeleted = { nav.navigate(Routes.WELCOME) { popUpTo(0) } },
-            onSources = { nav.navigate(Routes.SOURCES) },
-        )
-    }
+    composable(Routes.PRIVACY) { PrivacyScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.SOURCES) { SourcesScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.CAPTURE_HEALTH) { CaptureHealthScreen(onBack = { nav.popBackStack() }) }
     composable(Routes.RULES) { RulesScreen(onBack = { nav.popBackStack() }) }

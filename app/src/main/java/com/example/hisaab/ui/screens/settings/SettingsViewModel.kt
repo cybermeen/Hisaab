@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsViewModel(private val app: HisaabApplication) : ViewModel() {
     private val stateIn = SharingStarted.WhileSubscribed(5_000)
@@ -68,11 +69,18 @@ class SettingsViewModel(private val app: HisaabApplication) : ViewModel() {
     }
     fun setAppLock(enabled: Boolean) = app.settings.setAppLockEnabled(enabled)
 
-    /** Turns capture on or off for every bank or every wallet without touching Android's permissions. */
-    fun setCapture(type: SourceType, on: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (on) app.settings.setCapturePaused(false)
-            app.database.sourceDao().getAll().filter { it.type == type }.forEach { app.database.sourceDao().setPaused(it.id, !on) }
+    fun setCapturePaused(paused: Boolean) = app.settings.setCapturePaused(paused)
+
+    /** Deletes every transaction, source, rule and setting, then the app starts from the welcome screen again. */
+    fun deleteEverything(done: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                app.database.clearAllTables()
+                app.settings.resetAll()
+            }
+            app.undo.dismiss()
+            app.rulePrompts.dismiss()
+            done()
         }
     }
 

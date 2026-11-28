@@ -12,6 +12,7 @@ import com.example.hisaab.data.categorize.RuleBasedCategorizer
 import com.example.hisaab.data.db.HisaabDatabase
 import com.example.hisaab.data.repo.TransactionRepository
 import com.example.hisaab.data.settings.AppSettings
+import com.example.hisaab.ui.RulePromptController
 import com.example.hisaab.ui.UndoController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ class HisaabApplication : Application() {
     val settings: AppSettings by lazy { AppSettings(this) }
     val repository: TransactionRepository by lazy { TransactionRepository(database) }
     val undo: UndoController by lazy { UndoController(applicationScope, repository) }
+    val rulePrompts: RulePromptController by lazy { RulePromptController(applicationScope, repository, undo) }
 
     val categorizer by lazy { RuleBasedCategorizer(repository::findRuleCategory) }
     /** Settings > Your name, as a list of spellings. */

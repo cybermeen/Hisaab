@@ -205,7 +205,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit, vm: OnboardingViewModel = onboarding
         ) {
             Text("How it works", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Allow access, then review anything unclear. Add cash yourself.",
+                "Allow access, then check any payment Hisaab is unsure about. Add cash yourself.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -222,11 +222,9 @@ fun WelcomeScreen(onGetStarted: () -> Unit, vm: OnboardingViewModel = onboarding
             title = { Text("How Hisaab works") },
             text = {
                 Text(
-                    "1. Hisaab finds bank SMS and wallet alerts on its own. Messages from people are never read, and you can switch " +
-                        "off any bank or wallet.\n" +
-                        "2. Messages are read on your phone. Only if you turn on the AI reader is the text of new alerts also sent to " +
-                        "an online service (Groq), with numbers hidden.\n" +
-                        "3. Clear ones are recorded. Unclear ones wait for you and are not counted.\n" +
+                    "1. Hisaab reads bank and wallet alerts, never personal messages. You can switch any source off.\n" +
+                        "2. Reading happens on your phone. The optional AI reader also sends alert text to Groq, numbers hidden.\n" +
+                        "3. Payments Hisaab reads fully are recorded. If it is unsure about one (say, its category), it is not counted until you check it.\n" +
                         "4. You add cash yourself.",
                 )
             },
@@ -257,7 +255,7 @@ fun ChooseSourcesScreen(onBack: () -> Unit, onNext: () -> Unit, onCashOnly: () -
     OnboardingFrame(
         step = 2, label = "Sources · 2/7", onBack = onBack,
         title = "Banks and wallets",
-        subtitle = "Hisaab finds bank SMS on its own. Switch off anything you do not want read.",
+        subtitle = "Switch off any you do not want read.",
         buttons = {
             PrimaryButton("Continue", onClick = onNext)
             // Skipping capture entirely still leaves a working app for cash.
@@ -316,7 +314,7 @@ fun SmsPermissionScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingVi
     OnboardingFrame(
         step = 3, label = "SMS · 3/7", onBack = onBack,
         title = "Read bank SMS",
-        subtitle = "Only bank and wallet alerts are read. Messages from people are skipped.",
+        subtitle = "Only bank and wallet alerts are read.",
         buttons = {
             if (granted) {
                 PrimaryButton("Continue", onClick = onNext)
@@ -369,11 +367,11 @@ fun SmsPermissionScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingVi
         ChoiceRow("Only new messages", "From the moment you allow access.", selected = !readPast) { vm.setReadPastMessages(false) }
         ChoiceRow(
             "Past messages too",
-            "Also the last 24 hours, and up to six months for Insights. Past messages are read on this phone only.",
+            "Also the last 24 hours, and 6 months for Insights. Read on this phone only.",
             selected = readPast,
         ) { vm.setReadPastMessages(true) }
         Text(
-            "Messages are read on this phone. Sending alert text to an online AI reader (Groq) is a separate choice, off unless you turn it on.",
+            "The AI reader is a separate choice, off unless you turn it on.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -485,27 +483,27 @@ fun AiReaderScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingViewMod
     OnboardingFrame(
         step = 5, label = "AI reader · 5/7", onBack = onBack,
         title = "AI reader (optional)",
-        subtitle = "An online service can read unusual messages better and suggest categories.",
+        subtitle = "An online service reads unusual alerts better and suggests categories.",
         buttons = { PrimaryButton("Continue", onClick = onNext) },
     ) {
         if (!available) {
             InfoBox("Not available in this build. Messages are read on this phone.")
             return@OnboardingFrame
         }
-        ChoiceRow("Off", "Messages are read on this phone. Nothing from them is sent.", selected = !on) { vm.setAiReader(false) }
+        ChoiceRow("Off", "No message text is sent.", selected = !on) { vm.setAiReader(false) }
         ChoiceRow(
             "On",
-            "The text of each new bank or wallet alert that mentions money is sent to Groq, which picks out the amount, who was paid and a category.",
+            "New alerts that mention money are sent to Groq.",
             selected = on,
         ) { vm.setAiReader(true) }
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Hidden before sending: account, card and phone numbers, ID numbers, balances, emails and your own name (Settings › Your name).",
+                "Hidden first: account, card, phone and ID numbers, balances, emails, your name.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            Text("Still sent: the amount, the wording, and the names of shops and other people.", style = MaterialTheme.typography.bodySmall)
-            Text("Never sent: messages with an OTP or password, messages from people, and past messages.", style = MaterialTheme.typography.bodySmall)
+            Text("Still sent: amount, wording, shop names, other people's names.", style = MaterialTheme.typography.bodySmall)
+            Text("Never sent: OTPs, passwords, personal messages, past messages.", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(8.dp))
         Text("You can change this in Settings.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
@@ -524,7 +522,7 @@ fun BackgroundActivityScreen(onBack: () -> Unit, onNext: () -> Unit, vm: Onboard
     OnboardingFrame(
         step = 6, label = "Background · 6/7", onBack = onBack,
         title = "Keep capture running",
-        subtitle = "Android may stop capture when Hisaab is idle. Allow background activity.",
+        subtitle = "Android may stop capture. Allow background activity.",
         buttons = {
             PrimaryButton("I've done this", onClick = onNext)
             SecondaryButton("Skip", onClick = onNext)
@@ -582,8 +580,8 @@ fun FirstSyncScreen(onBack: () -> Unit, onDone: () -> Unit, vm: OnboardingViewMo
         buttons = {
             if (done != null) {
                 Text(
-                    if (readPast) "Older alerts, up to six months, are read on this phone for Insights."
-                    else "Only messages that arrive from now on are read. You can change this in Settings.",
+                    if (readPast) "Older alerts (6 months) are read for Insights."
+                    else "Only new messages are read.",
                     style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 Text("Continue to Home", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -615,7 +613,7 @@ fun FirstSyncScreen(onBack: () -> Unit, onDone: () -> Unit, vm: OnboardingViewMo
             Spacer(Modifier.height(16.dp))
             if (done.clear.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${done.clear.size} clear transaction${if (done.clear.size == 1) "" else "s"}", style = MaterialTheme.typography.titleMedium)
+                    Text("${done.clear.size} payment${if (done.clear.size == 1) "" else "s"} recorded", style = MaterialTheme.typography.titleMedium)
                     Text("Preview · ${minOf(5, done.clear.size)} of ${done.clear.size}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                 }
                 Spacer(Modifier.height(8.dp))

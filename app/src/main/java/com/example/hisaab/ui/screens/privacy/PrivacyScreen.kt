@@ -77,9 +77,7 @@ class PrivacyViewModel(private val app: HisaabApplication) : ViewModel() {
 
     val capturePaused = app.settings.capturePaused
     val aiReader = app.settings.aiReader
-    val aiReaderAvailable get() = app.aiReaderAvailable
     val readPastMessages = app.settings.readPastMessages
-    fun setAiReader(on: Boolean) = app.settings.setAiReader(on && app.aiReaderAvailable)
     val sources = app.database.sourceDao().observeAll().stateIn(viewModelScope, whileSubscribed, emptyList())
     val status = app.captureMonitor.status.stateIn(viewModelScope, whileSubscribed, com.example.hisaab.data.capture.CaptureStatusInfo())
 
@@ -99,26 +97,11 @@ class PrivacyViewModel(private val app: HisaabApplication) : ViewModel() {
                 .requestedPermissions.orEmpty().contains(Manifest.permission.INTERNET)
         }.getOrDefault(false)
 
-    fun setPaused(paused: Boolean) = app.settings.setCapturePaused(paused)
-
-    /** Deletes every transaction, source, rule and setting, then the app starts from the welcome screen again. */
-    fun deleteEverything(done: () -> Unit) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                app.database.clearAllTables()
-                app.settings.resetAll()
-            }
-            app.undo.dismiss()
-            done()
-        }
-    }
 }
 
 @Composable
 fun PrivacyScreen(
     onBack: () -> Unit,
-    onDeleted: () -> Unit,
-    onSources: () -> Unit,
     vm: PrivacyViewModel = appViewModel { _, app -> PrivacyViewModel(app) },
 ) {
     val aiReader by vm.aiReader.collectAsStateWithLifecycle()
@@ -127,7 +110,6 @@ fun PrivacyScreen(
     val sources by vm.sources.collectAsStateWithLifecycle()
     val counts by vm.last24h.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val digital = sources.filter { it.type != SourceType.CASH && it.enabled }
     val hasInternet = remember { vm.hasInternetPermission }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -138,7 +120,7 @@ fun PrivacyScreen(
             good = active,
             title = if (paused) "Capture paused" else if (status.overall == CaptureStatus.DISCONNECTED) "Capture needs attention" else "Capture on",
             body = if (paused) "New alerts are ignored. Your existing records are kept."
-            else "Only bank and wallet alerts are read. Your records are stored on this phone.",
+            else "Only bank and wallet alerts are read.",
         )
 
         Spacer(Modifier.height(16.dp))
@@ -157,9 +139,6 @@ fun PrivacyScreen(
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )
-        androidx.compose.material3.TextButton(onClick = onSources, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("Choose banks and wallets", color = com.example.hisaab.ui.theme.Teal)
-        }
 
         Spacer(Modifier.height(16.dp))
         Text("What we never read", style = MaterialTheme.typography.titleMedium)
@@ -186,20 +165,20 @@ fun PrivacyScreen(
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                if (hasInternet) "Anything that leaves your phone is listed here. Your records are stored only on this phone."
-                else "No backend and no internet permission. Transactions are stored only on this phone.",
+                if (hasInternet) "Your records are stored only on this phone."
+                else "No internet permission. Records stay on this phone.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (hasInternet) {
                 Text(
                     if (aiReader) {
-                        "AI reader is on: the text of each new bank or wallet alert that mentions money is sent to Groq, which picks out " +
-                            "the amount, who was paid and a category. Account, card and phone numbers, ID numbers, balances, emails and " +
-                            "your own name (Settings › Your name) are hidden first. Shop names and other people's names are sent. " +
-                            "Messages with an OTP or password, messages from people and past messages are never sent."
+                        "AI reader is on. New bank and wallet alerts that mention money are sent to Groq.\n" +
+                            "Hidden first: account, card, phone and ID numbers, balances, emails, your name.\n" +
+                            "Still sent: amount, wording, shop names, other people's names.\n" +
+                            "Never sent: OTPs, passwords, personal messages, past messages."
                     } else {
-                        "AI reader is off: your messages are read on this phone and none of their text is sent."
+                        "AI reader is off. No message text is sent."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -224,72 +203,17 @@ fun PrivacyScreen(
                 ) { Text("Open App info", color = com.example.hisaab.ui.theme.Teal) }
             }
             Text(
-                "Voice entry uses the microphone only while you tap it. Your phone's own speech service turns your voice into text — on most phones that is Google's, and it sends the audio to do that. Hisaab receives only the text and never keeps audio.",
+                "Voice entry: your phone's speech service (usually Google) turns audio into text. Hisaab keeps only the text.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
 
-        if (vm.aiReaderAvailable) {
-            Spacer(Modifier.height(12.dp))
-            Card {
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("AI reader", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (aiReader) "On · alert text is sent to Groq" else "Off · nothing from messages is sent",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    HisaabSwitch(aiReader, vm::setAiReader, "AI reader")
-                }
-            }
-        }
-
         Spacer(Modifier.height(12.dp))
-        Card {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Pause capture", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        if (paused) "On · permissions unchanged" else "Off · bank and wallet alerts only",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                HisaabSwitch(paused, vm::setPaused, "Pause capture")
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(RedSoft)
-                .heightIn(min = 56.dp)
-                .clickable(role = Role.Button, onClick = { confirmDelete = true })
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(Icons.Outlined.DeleteOutline, null, tint = RedText, modifier = Modifier.size(22.dp))
-            Text("Delete all data", style = MaterialTheme.typography.titleMedium, color = RedText, modifier = Modifier.weight(1f))
-            Text("Confirmation", style = MaterialTheme.typography.labelMedium, color = RedText)
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = RedText)
-        }
+        Text("Change what is read or sent in Settings.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         Spacer(Modifier.height(24.dp))
     }
-
-    if (confirmDelete) DeleteAllSheet(onDismiss = { confirmDelete = false }, onConfirm = { vm.deleteEverything(onDeleted) })
 }
 
 @Composable
@@ -337,34 +261,3 @@ private fun SourceReadRow(source: SourceEntity, count: Int) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DeleteAllSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    var typed by rememberSaveable { mutableStateOf("") }
-    val ready = typed == "DELETE"
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.DeleteOutline, null, tint = RedText, modifier = Modifier.size(26.dp))
-                Text("Delete all data?", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
-            }
-            Text(
-                "Deletes all transactions and settings on this phone. No copy exists elsewhere. This cannot be undone.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text("Type DELETE to confirm", style = MaterialTheme.typography.titleMedium)
-            HisaabTextField(typed, { typed = it }, "Enter DELETE", filled = false)
-            Text(
-                if (ready) "Ready to confirm. Nothing has been deleted yet." else "Type DELETE to enable deletion.",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted,
-            )
-            Spacer(Modifier.height(8.dp))
-            if (ready) DangerFilledButton("Delete all data", onClick = onConfirm)
-            else SecondaryButton("Delete all data", onClick = {}, enabled = false)
-            SecondaryButton("Cancel", onClick = onDismiss)
-        }
-    }
-}

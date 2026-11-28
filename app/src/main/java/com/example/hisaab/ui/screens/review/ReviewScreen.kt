@@ -89,7 +89,7 @@ fun ReviewScreen(
             // Grouped as the spec asks: things the parser was unsure about, then possible duplicates (S14).
             val (duplicates, unclear) = state.items.partition { it.status == TxnStatus.POSSIBLE_DUPLICATE }
             if (unclear.isNotEmpty()) {
-                item(key = "h-unclear") { GroupHeader("Unclear", "${unclear.size} · swipe right to confirm") }
+                item(key = "h-unclear") { GroupHeader("To check", "${unclear.size} · swipe right to confirm") }
                 items(unclear, key = { it.txnId }) { txn ->
                     SwipeToConfirm(txn, onConfirm = { vm.confirm(txn, picks[txn.txnId]) }) { ReviewCard(txn, state, vm, picks, onEdit, onCompare) }
                 }

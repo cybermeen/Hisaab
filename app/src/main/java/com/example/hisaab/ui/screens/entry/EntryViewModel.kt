@@ -147,6 +147,7 @@ class EntryViewModel(
                     ),
                 )
                 app.undo.show("Changes saved", token)
+                if (chosen != before.category) app.rulePrompts.offer(before.channel, merchant.trim().ifEmpty { before.merchant }, chosen)
             } else {
                 val (_, token) = repo.addManual(minor, chosen, note.trim(), occurredAt, sourceId, merchant.trim())
                 app.undo.show("${Money.format(minor)} saved to $chosen", token)

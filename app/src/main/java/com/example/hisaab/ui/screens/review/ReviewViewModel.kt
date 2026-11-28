@@ -37,6 +37,11 @@ class ReviewViewModel(private val app: HisaabApplication) : ViewModel() {
             val withCategory = if (category != null && canChange) txn.copy(category = category) else txn
             val token = app.repository.applyEdit(txn, withCategory.copy(status = TxnStatus.CONFIRMED, reviewReason = null))
             app.undo.show("Added to your spending", token)
+            // A category the user chose, or accepted from the AI reader, can be remembered for next time.
+            val chosen = withCategory.category
+            val decided = chosen != txn.category || txn.reviewReason == ReviewReason.CATEGORY_GUESSED
+            val namesPayee = txn.reviewReason != ReviewReason.MERCHANT_MISSING && txn.reviewReason != ReviewReason.CASH_WITHDRAWAL
+            if (chosen != null && decided && namesPayee) app.rulePrompts.offer(txn.channel, txn.merchant, chosen)
         }
     }
 

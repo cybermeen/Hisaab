@@ -170,7 +170,7 @@ fun DetailScreen(
                 val scope = rememberCoroutineScope()
                 TooltipBox(
                     positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                    tooltip = { PlainTooltip { Text("Money moved between your own accounts. Not counted as spending. A bank transfer to someone else is counted.") } },
+                    tooltip = { PlainTooltip { Text("For money moved between your own accounts. It is not counted as spending.") } },
                     state = tooltip,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -238,20 +238,6 @@ fun DetailScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
-    }
-
-    state.rulePrompt?.let { ask ->
-        ModalBottomSheet(onDismissRequest = vm::dismissPrompt, containerColor = MaterialTheme.colorScheme.background) {
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Always categorise ${ask.merchantLabel} as ${ask.category}?", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal))
-                Text(
-                    "Future payments from this merchant become ${ask.category}. Past ones do not change.",
-                    style = MaterialTheme.typography.bodySmall, color = InkMuted,
-                )
-                PrimaryButton("Yes, always", { vm.answerRule(true) })
-                SecondaryButton("Just this once", { vm.answerRule(false) })
-            }
-        }
     }
 }
 

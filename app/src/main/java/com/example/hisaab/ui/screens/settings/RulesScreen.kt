@@ -110,7 +110,7 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
         Text("Your rules", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            "A rule sets the category for future payments to a merchant. Past transactions do not change.",
+            "Future payments to a shop get its category.",
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )
@@ -148,7 +148,7 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
         Text("Built-in places", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Common places in Pakistan, categorised automatically. Tap one to change its category. Your rules come first.",
+            "Common places, categorised for you. Tap one to change it.",
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )

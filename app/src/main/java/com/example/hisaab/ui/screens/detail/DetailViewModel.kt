@@ -8,16 +8,11 @@ import com.example.hisaab.data.model.SourceEntity
 import com.example.hisaab.data.model.TransactionEntity
 import com.example.hisaab.data.repo.UndoToken
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/** The "Always categorise KEENU* as Food?" question shown after a category change (S16). */
-data class RulePrompt(val merchantLabel: String, val category: String, val merchant: String)
 
 data class DetailUiState(
     val loading: Boolean = true,
@@ -25,11 +20,9 @@ data class DetailUiState(
     val source: SourceEntity? = null,
     val history: List<AuditLogEntity> = emptyList(),
     val mergedFrom: TransactionEntity? = null,
-    val rulePrompt: RulePrompt? = null,
 )
 
 class DetailViewModel(private val app: HisaabApplication, private val txnId: String) : ViewModel() {
-    private val prompt = MutableStateFlow<RulePrompt?>(null)
     private val dao get() = app.database.transactionDao()
     private val repo get() = app.repository
 
@@ -38,9 +31,8 @@ class DetailViewModel(private val app: HisaabApplication, private val txnId: Str
         app.database.sourceDao().observeAll(),
         app.database.auditLogDao().observeForTransaction(txnId),
         dao.observeMergedInto(txnId),
-        prompt,
-    ) { txn, sources, history, merged, rule ->
-        DetailUiState(false, txn, sources.firstOrNull { it.id == txn?.sourceId }, history, merged, rule)
+    ) { txn, sources, history, merged ->
+        DetailUiState(false, txn, sources.firstOrNull { it.id == txn?.sourceId }, history, merged)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailUiState())
 
     private fun run(message: String, block: suspend (TransactionEntity) -> UndoToken?) {
@@ -51,21 +43,9 @@ class DetailViewModel(private val app: HisaabApplication, private val txnId: Str
     fun changeCategory(category: String) {
         val current = uiState.value.txn ?: return
         if (category == current.category) return
-        run("Category changed to $category") { repo.setCategory(it, category) }
-        // Only captured items have a merchant worth remembering.
-        if (current.channel.name != "MANUAL") {
-            val key = repo.ruleKey(current.merchant)
-            if (key.isNotBlank()) prompt.value = RulePrompt(key.uppercase() + "*", category, current.merchant)
-        }
-    }
-
-    fun answerRule(always: Boolean) {
-        val asked = prompt.value ?: return
-        prompt.value = null
-        if (!always) return
         viewModelScope.launch(Dispatchers.IO) {
-            val token = repo.saveRule(asked.merchant, asked.category)
-            app.undo.show("Rule created: ${asked.merchantLabel} → ${asked.category}. Manage it in Settings › Category rules.", token)
+            app.undo.show("Category changed to $category", repo.setCategory(current, category))
+            app.rulePrompts.offer(current.channel, current.merchant, category)
         }
     }
 
@@ -82,7 +62,5 @@ class DetailViewModel(private val app: HisaabApplication, private val txnId: Str
             app.undo.show("Deleted ${com.example.hisaab.util.Money.format(current.amountMinor)} · ${current.merchant}", repo.delete(current))
         }
     }
-
-    fun dismissPrompt() = prompt.update { null }
 }
 

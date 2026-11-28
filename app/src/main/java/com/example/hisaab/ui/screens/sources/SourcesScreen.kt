@@ -68,7 +68,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = appViewModel { _, a
     val readNew by vm.readNewSenders.collectAsStateWithLifecycle()
     ScreenColumn(topBar = { HisaabTopBar("Banks and wallets", onBack) }) {
         Text(
-            "Hisaab finds bank SMS on its own. Switch off anything you do not want read. Records already added stay.",
+            "Switch off any you do not want read. Saved records stay.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -99,10 +99,10 @@ fun SourceSwitches(
                     bank -> "Bank SMS"
                     else -> "Wallet notifications"
                 },
-            ) { HisaabSwitch(source.enabled, { onEnabled(source, it) }, "Read ${source.displayName}") }
+            ) { HisaabSwitch(source.enabled && !source.paused, { onEnabled(source, it) }, "Read ${source.displayName}") }
             HorizontalDivider(color = PanelBlue)
         }
-        SourceSwitchRow(Icons.Outlined.Search, "Read new bank senders", "A bank not listed here is added when it first sends an alert.") {
+        SourceSwitchRow(Icons.Outlined.Search, "Read new bank senders", "Adds a new bank when it first sends an alert.") {
             HisaabSwitch(readNewSenders, onReadNewSenders, "Read new bank senders")
         }
         HorizontalDivider(color = PanelBlue)

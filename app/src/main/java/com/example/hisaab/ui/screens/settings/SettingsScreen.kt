@@ -50,6 +50,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.theme.RedText
+import com.example.hisaab.ui.theme.RedSoft
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +70,6 @@ import com.example.hisaab.data.model.BudgetEntity
 import com.example.hisaab.data.model.SourceType
 import com.example.hisaab.ui.appViewModel
 import com.example.hisaab.ui.components.Card
-import com.example.hisaab.ui.components.CaptureStatusChip
 import com.example.hisaab.ui.components.HisaabSwitch
 import com.example.hisaab.ui.components.HisaabTopBar
 import com.example.hisaab.ui.components.ScreenColumn
@@ -91,6 +94,7 @@ fun SettingsScreen(
     onCaptureHealth: () -> Unit,
     onRules: () -> Unit,
     onSources: () -> Unit,
+    onDeleted: () -> Unit,
     vm: SettingsViewModel = appViewModel { _, app -> SettingsViewModel(app) },
 ) {
     val context = LocalContext.current
@@ -112,113 +116,19 @@ fun SettingsScreen(
 
     val aiReader by vm.aiReader.collectAsStateWithLifecycle()
     val readPast by vm.readPastMessages.collectAsStateWithLifecycle()
-    val banks = sources.filter { it.type == SourceType.BANK && it.enabled }
-    val wallets = sources.filter { it.type == SourceType.WALLET && it.enabled }
     val capturePaused by vm.capturePaused.collectAsStateWithLifecycle()
-    val bankOn = banks.isNotEmpty() && permissions.smsGranted && banks.any { !it.paused } && !capturePaused
-    val walletOn = wallets.isNotEmpty() && permissions.notificationAccessGranted && wallets.any { !it.paused } && !capturePaused
+    val switchedOn = sources.count { it.type != SourceType.CASH && it.enabled && !it.paused }
     val monthLabel = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date()) }
     val overall = budgets.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     ScreenColumn(topBar = { HisaabTopBar("Settings", onBack = null) }) {
-        SectionTitle("Privacy")
+        SectionTitle("Account")
         Spacer(Modifier.height(8.dp))
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.Shield, null, tint = InkNavy, modifier = Modifier.size(22.dp))
-                Text("Your records are stored on this phone", style = MaterialTheme.typography.titleMedium)
-            }
-            Text(
-                "Built from transaction alerts. No bank password.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        NavRow(Icons.Outlined.Shield, "Privacy Centre", "What is read, pause capture, delete data.", onPrivacy)
-        Spacer(Modifier.height(12.dp))
-        Card {
-            SwitchRow(Icons.Outlined.Lock, "App lock", "Ask for fingerprint, face or screen lock on opening.", appLock, vm::setAppLock)
-        }
-
-        Spacer(Modifier.height(20.dp))
-        SectionTitle("Capture")
-        Spacer(Modifier.height(8.dp))
-        Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CaptureStatusChip(status.overall, captureStatusText(status.overall, lastCaptureAt), onClick = onCaptureHealth)
-                Text(
-                    "Bank and wallet payments arrive automatically. Add cash yourself.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Card {
-            PermissionRow(
-                icon = Icons.Outlined.Sms,
-                title = "Bank SMS",
-                description = "Read transaction alerts from your bank.",
-                configured = banks.isNotEmpty(),
-                granted = permissions.smsGranted,
-                capturing = bankOn,
-                onChange = { on ->
-                    when {
-                        on && !permissions.smsGranted -> smsLauncher.launch(CaptureMonitor.SMS_PERMISSIONS)
-                        else -> vm.setCapture(SourceType.BANK, on)
-                    }
-                },
-            )
-            HorizontalDivider(color = PanelBlue)
-            PermissionRow(
-                icon = Icons.Outlined.Notifications,
-                title = "Wallet notifications",
-                description = if (wallets.isEmpty()) "SadaPay, NayaPay and other wallet alerts." else "${wallets.joinToString(", ") { it.displayName }} push transaction alerts.",
-                configured = wallets.isNotEmpty(),
-                granted = permissions.notificationAccessGranted,
-                capturing = walletOn,
-                onChange = { on ->
-                    when {
-                        on && !permissions.notificationAccessGranted ->
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        else -> vm.setCapture(SourceType.WALLET, on)
-                    }
-                },
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        NavRow(Icons.Outlined.AccountBalance, "Banks and wallets", "${banks.size + wallets.size} switched on · choose which are read.", onSources)
-        Spacer(Modifier.height(12.dp))
-        Card {
-            SwitchRow(
-                Icons.Outlined.History, "Past messages",
-                if (readPast) "On · older alerts are read too, on this phone only." else "Off · only new messages are read.",
-                readPast, vm::setReadPastMessages,
-            )
-            HorizontalDivider(color = PanelBlue)
-            SwitchRow(
-                Icons.Outlined.AutoAwesome, "AI reader",
-                when {
-                    !vm.aiReaderAvailable -> "Not available in this build."
-                    aiReader -> "On · the text of new alerts is sent to Groq, with numbers hidden."
-                    else -> "Off · messages are read on this phone."
-                },
-                aiReader && vm.aiReaderAvailable, vm::setAiReader,
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
         NavRow(
             Icons.Outlined.Person,
             "Your name",
-            if (ownerNames.isBlank()) "Not set · lets Hisaab spot money you move between your own accounts."
-            else "$ownerNames · money to or from you counts as own accounts.",
+            if (ownerNames.isBlank()) "Not set · used to spot your own transfers" else ownerNames,
             onClick = { editingName = true },
         )
         if (editingName) {
@@ -230,22 +140,70 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(20.dp))
+        SectionTitle("Reading messages")
+        Spacer(Modifier.height(8.dp))
+        Card {
+            PermissionRow(Icons.Outlined.Sms, "SMS access", permissions.smsGranted) {
+                if (permissions.smsGranted) context.openAppSettings() else smsLauncher.launch(CaptureMonitor.SMS_PERMISSIONS)
+            }
+            HorizontalDivider(color = PanelBlue)
+            PermissionRow(Icons.Outlined.Notifications, "Notification access", permissions.notificationAccessGranted) {
+                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        NavRow(Icons.Outlined.AccountBalance, "Banks and wallets", "$switchedOn switched on", onSources)
+        Spacer(Modifier.height(12.dp))
+        Card {
+            SwitchRow(
+                Icons.Outlined.History, "Past messages",
+                if (readPast) "Older alerts are read too" else "Only new messages are read",
+                readPast, vm::setReadPastMessages,
+            )
+            HorizontalDivider(color = PanelBlue)
+            SwitchRow(
+                Icons.Outlined.PauseCircleOutline, "Pause capture",
+                if (capturePaused) "Paused. No message is read." else "Stop reading all messages for now",
+                capturePaused, vm::setCapturePaused,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        NavRow(Icons.Outlined.Sync, "Capture health", captureStatusText(status.overall, lastCaptureAt), onCaptureHealth)
+
+        Spacer(Modifier.height(20.dp))
+        SectionTitle("Privacy and security")
+        Spacer(Modifier.height(8.dp))
+        Card {
+            SwitchRow(
+                Icons.Outlined.AutoAwesome, "AI reader",
+                when {
+                    !vm.aiReaderAvailable -> "Not available in this build"
+                    aiReader -> "Alert text is sent to Groq, numbers hidden"
+                    else -> "Off · no message text is sent"
+                },
+                aiReader && vm.aiReaderAvailable, vm::setAiReader,
+            )
+            HorizontalDivider(color = PanelBlue)
+            SwitchRow(Icons.Outlined.Lock, "App lock", "Fingerprint, face or screen lock to open", appLock, vm::setAppLock)
+        }
+        Spacer(Modifier.height(12.dp))
+        NavRow(Icons.Outlined.Shield, "Privacy Centre", "What is read, stored and sent", onPrivacy)
+
+        Spacer(Modifier.height(20.dp))
         SectionTitle("Preferences")
         Spacer(Modifier.height(8.dp))
         NavRow(Icons.Outlined.AccountBalanceWallet, "Monthly budget", "${overall?.let { formatMoney(it) } ?: "Not set"} · $monthLabel", onBudget)
         Spacer(Modifier.height(12.dp))
+        NavRow(Icons.Outlined.Rule, "Category rules", "Which category each shop gets", onRules)
+        Spacer(Modifier.height(12.dp))
         Card {
-            SwitchRow(Icons.Outlined.Pin, "Show paisa", "Show Rs 1,250.00 instead of Rs 1,250.", showPaisa, vm::setShowPaisa)
+            SwitchRow(Icons.Outlined.Pin, "Show paisa", "Rs 1,250.00 instead of Rs 1,250", showPaisa, vm::setShowPaisa)
         }
 
         Spacer(Modifier.height(20.dp))
-        SectionTitle("Your records")
+        SectionTitle("Your data")
         Spacer(Modifier.height(8.dp))
-        NavRow(Icons.Outlined.Sync, "Capture health and sources", "See what was captured and reconnect a source.", onCaptureHealth)
-        Spacer(Modifier.height(12.dp))
-        NavRow(Icons.Outlined.Rule, "Category rules", "Your rules, and the places Hisaab already knows.", onRules)
-        Spacer(Modifier.height(12.dp))
-        NavRow(Icons.Outlined.Download, "Export all data (CSV)", "Save every transaction to a file you choose.", onClick = {
+        NavRow(Icons.Outlined.Download, "Export all data (CSV)", "Save your records as a spreadsheet file", onClick = {
             exportLauncher.launch("hisaab-transactions-${Months.containing(System.currentTimeMillis()).key}.csv")
         })
 
@@ -262,44 +220,53 @@ fun SettingsScreen(
             NavRow(Icons.Outlined.Bolt, "Add forecast samples", "Salary, a subscription price rise, bank charges and cash, for the Insights forecasts.", vm::addForecastSamples)
         }
 
+        // Last on the screen, where apps usually put it.
+        Spacer(Modifier.height(28.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(RedSoft)
+                .heightIn(min = 56.dp)
+                .clickable(role = Role.Button, onClick = { confirmDelete = true })
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(Icons.Outlined.DeleteOutline, null, tint = RedText, modifier = Modifier.size(24.dp))
+            Text("Delete all data", style = MaterialTheme.typography.titleMedium, color = RedText)
+        }
+
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.End) {
             Text("Hisaab · Android · ${vm.versionName}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
     }
+
+    if (confirmDelete) DeleteAllSheet(onDismiss = { confirmDelete = false }, onConfirm = { vm.deleteEverything(onDeleted) })
 }
 
+private fun android.content.Context.openAppSettings() = startActivity(
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+)
+
+/** An Android permission with its state; tapping asks for it or opens the Android setting that changes it. */
 @Composable
-private fun PermissionRow(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    configured: Boolean,
-    granted: Boolean,
-    capturing: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    val state = when {
-        !configured -> "Not set up" to false
-        !granted -> "Not allowed · Capture off" to false
-        capturing -> "Allowed · Capture on" to true
-        else -> "Allowed · Capture paused" to false
-    }
+private fun PermissionRow(icon: ImageVector, title: String, granted: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(16.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(role = Role.Button, onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(icon, null, tint = InkNavy, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(if (state.second) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber, null, tint = if (state.second) GreenText else Amber, modifier = Modifier.size(14.dp))
-                Text(state.first, style = MaterialTheme.typography.labelMedium, color = if (state.second) GreenText else Amber)
+                Icon(if (granted) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber, null, tint = if (granted) GreenText else Amber, modifier = Modifier.size(14.dp))
+                Text(if (granted) "Allowed · tap to change" else "Not allowed · tap to allow", style = MaterialTheme.typography.labelMedium, color = if (granted) GreenText else Amber)
             }
         }
-        HisaabSwitch(capturing, onChange, "$title capture")
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = InkNavy)
     }
 }
 
@@ -329,8 +296,8 @@ private fun OwnerNameDialog(current: String, onDismiss: () -> Unit, onSave: (Str
         text = {
             Column {
                 Text(
-                    "As your bank writes it, for example ALI RAZA. Add other spellings after a comma. Transfers to or from this name " +
-                        "are marked as between your own accounts, and the name is hidden before any message is sent to the AI reader.",
+                    "As your bank writes it, e.g. ALI RAZA (commas between spellings). Transfers to or from you are not counted " +
+                        "as spending, and the name is hidden from the AI reader.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(8.dp))

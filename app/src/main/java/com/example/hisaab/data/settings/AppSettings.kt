@@ -31,7 +31,7 @@ class AppSettings(context: Context) {
 
     private val _capturePaused = MutableStateFlow(prefs.getBoolean(KEY_PAUSED, false))
 
-    /** The Privacy Centre "Pause capture" switch (FR17). While on, no message is read. */
+    /** The Settings "Pause capture" switch (FR17). While on, no message is read. */
     val capturePaused: StateFlow<Boolean> = _capturePaused.asStateFlow()
 
     fun setCapturePaused(paused: Boolean) {

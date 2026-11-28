@@ -83,13 +83,6 @@ class CaptureHealthViewModel(private val app: HisaabApplication) : ViewModel() {
 
     fun refresh() = app.captureMonitor.refresh()
 
-    fun setPaused(sourceId: String, paused: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (!paused) app.settings.setCapturePaused(false)
-            app.database.sourceDao().setPaused(sourceId, paused)
-        }
-    }
-
     /** Looks through the inbox now and says what it found. */
     fun checkNow() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -111,7 +104,7 @@ fun CaptureHealthScreen(onBack: () -> Unit, vm: CaptureHealthViewModel = appView
     val nameById = sources.associate { it.id to it.displayName }
     val monthLabel = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date())
 
-    ScreenColumn(topBar = { HisaabTopBar("Capture health and sources", onBack) }) {
+    ScreenColumn(topBar = { HisaabTopBar("Capture health", onBack) }) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Sources", style = MaterialTheme.typography.titleMedium)
             Text(monthLabel, style = MaterialTheme.typography.bodySmall, color = InkMuted)
@@ -120,7 +113,7 @@ fun CaptureHealthScreen(onBack: () -> Unit, vm: CaptureHealthViewModel = appView
         Card {
             if (status.sources.isEmpty()) {
                 Text(
-                    "No bank or wallet alert yet. Banks and wallets appear here after their first alert.",
+                    "No alerts yet. Banks and wallets appear after their first one.",
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -135,7 +128,6 @@ fun CaptureHealthScreen(onBack: () -> Unit, vm: CaptureHealthViewModel = appView
                         if (item.source.type == SourceType.BANK) smsLauncher.launch(CaptureMonitor.SMS_PERMISSIONS)
                         else context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     },
-                    onTogglePause = { vm.setPaused(item.source.id, item.status != CaptureStatus.PAUSED) },
                 )
                 if (index < status.sources.lastIndex) HorizontalDivider(color = PanelBlue)
             }
@@ -167,7 +159,7 @@ fun CaptureHealthScreen(onBack: () -> Unit, vm: CaptureHealthViewModel = appView
 }
 
 @Composable
-private fun SourceHealthRow(item: SourceStatus, captured: Int, lastAt: Long?, onReconnect: () -> Unit, onTogglePause: () -> Unit) {
+private fun SourceHealthRow(item: SourceStatus, captured: Int, lastAt: Long?, onReconnect: () -> Unit) {
     val (label, icon, color) = when (item.status) {
         CaptureStatus.ACTIVE -> Triple("Active", Icons.Outlined.CheckCircle, GreenText)
         CaptureStatus.PAUSED -> Triple("Paused", Icons.Outlined.PauseCircleOutline, InkMuted)
@@ -198,10 +190,6 @@ private fun SourceHealthRow(item: SourceStatus, captured: Int, lastAt: Long?, on
                 border = BorderStroke(1.dp, Amber),
                 modifier = Modifier.heightIn(min = 48.dp).background(AmberTint, RoundedCornerShape(12.dp)),
             ) { Text("Reconnect", color = Amber, fontWeight = FontWeight.SemiBold) }
-        } else {
-            TextButton(onClick = onTogglePause, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (item.status == CaptureStatus.PAUSED) "Resume" else "Pause")
-            }
         }
     }
 }

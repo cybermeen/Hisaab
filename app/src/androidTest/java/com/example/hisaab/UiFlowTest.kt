@@ -99,7 +99,7 @@ class UiFlowTest {
         val before = existing.size
         rule.onNodeWithContentDescription("Add a cash expense").performClick()
         rule.onNodeWithText("Speak").performClick()
-        rule.onNodeWithText("Say the amount and what it was for", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Say amount and item", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Type instead").performClick()
         // One expense per line: Enter is the separator, no need to say "next".
         rule.onNodeWithContentDescription("Type your expenses").performTextInput("500, Imtiaz, Shopping\n300, Careem, Transport\n450, Zxq Traders")
@@ -351,6 +351,60 @@ class UiFlowTest {
         rule.onNodeWithText("Confirm").performScrollTo().performClick()
         rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().get("txn_guess1") }?.status == TxnStatus.CONFIRMED }
         assertEquals("Shopping", runBlocking { app.database.transactionDao().get("txn_guess1") }!!.category)
+    }
+
+    private fun insertCaptured(id: String, reason: ReviewReason?, category: String) = runBlocking {
+        val now = System.currentTimeMillis()
+        app.database.clearAllTables()
+        app.database.transactionDao().insert(
+            TransactionEntity(
+                txnId = id, amountMinor = 78_000, direction = Direction.DEBIT, occurredAt = now - 60_000, merchant = "Zxq Cafe",
+                category = category, sourceId = "cash", channel = Channel.SMS,
+                status = if (reason == null) TxnStatus.CONFIRMED else TxnStatus.UNCLEAR, reviewReason = reason, createdAt = now, updatedAt = now,
+            )
+        )
+    }
+
+    private fun answerRuleAndExpect(category: String) {
+        sees("Always categorise ZXQ CAFE* as $category?")
+        rule.onNodeWithText("Yes, always").performClick()
+        rule.waitUntil(5_000) { runBlocking { app.repository.findRuleCategory("zxq cafe") } == category }
+    }
+
+    @Test
+    fun changingTheCategoryThroughEditOffersARule() {
+        insertCaptured("txn_edit1", null, "Other")
+        rule.onNodeWithText("Transactions").performClick()
+        tap("Zxq Cafe")
+        tap("Edit")
+        rule.onNodeWithText("Food").performScrollTo().performClick()
+        rule.onNodeWithText("Save").performClick()
+        answerRuleAndExpect("Food")
+    }
+
+    @Test
+    fun confirmingASuggestedCategoryOffersARule() {
+        insertCaptured("txn_guess2", ReviewReason.CATEGORY_GUESSED, "Food")
+        rule.onNodeWithText("review ·", substring = true).performClick()
+        sees("Check category")
+        rule.onNodeWithText("Confirm").performScrollTo().performClick()
+        answerRuleAndExpect("Food")
+    }
+
+    @Test
+    fun deleteAllDataIsAtTheEndOfSettingsAndNotInThePrivacyCentre() {
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Privacy Centre").performScrollTo().performClick()
+        sees("What we never read")
+        assertTrue(rule.onAllNodesWithText("Delete all data").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("Pause capture").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Delete all data").performScrollTo().performClick()
+        sees("Type DELETE to confirm")
+        rule.onNodeWithText("Enter DELETE").performTextInput("DELETE")
+        rule.onAllNodesWithText("Delete all data")[1].performClick()
+        sees("Get started")
+        assertTrue(!app.settings.onboardingComplete.value)
     }
 
     @Test

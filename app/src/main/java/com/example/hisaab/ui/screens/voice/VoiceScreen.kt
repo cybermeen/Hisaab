@@ -137,18 +137,18 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
     ScreenColumn(Modifier.imePadding(), topBar = { HisaabTopBar("Add by voice", onBack) }) {
         Text("Say what you spent", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
-        Step(1, "Tap the microphone and speak. It listens until you tap Done.")
+        Step(1, "Tap the mic, speak, then tap Done.")
         Spacer(Modifier.height(8.dp))
-        Step(2, "Say the amount and what it was for. Say “next” between expenses.")
+        Step(2, "Say amount and item. Say “next” between expenses.")
         Spacer(Modifier.height(10.dp))
         Text("For example:", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         Text(
-            "“2500 electricity bill, next, 500 petrol, next, 800 Imtiaz”",
+            "“500 petrol, next, 800 Imtiaz”",
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            "The shop is optional. You can add a day or time: “yesterday”, “at 8 pm”.",
+            "You can add “yesterday” or “at 8 pm”.",
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
             modifier = Modifier.padding(top = 2.dp),
@@ -195,7 +195,7 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
             Text(if (showTyping) "Hide typing" else "Type instead", color = Teal)
         }
         if (showTyping) {
-            Text("One expense per line: amount, then what it was for. Example: 2500, Electricity Bill. Press Enter for the next line.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text("One per line: amount, then item. Example: 500, petrol", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             Spacer(Modifier.height(8.dp))
             HisaabTextField(
                 value = vm.typed,
@@ -244,13 +244,13 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
 @Composable
 private fun Tips() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Step(1, "Amounts can be digits or words: “1,200” or “twelve hundred”.")
-        Step(2, "Known shops (Imtiaz, Careem) and words like “petrol” or “electricity bill” fill in the category.")
-        Step(3, "To set the category, say “category” and its name: “500 Zaitoon category food”.")
-        Step(4, "For an earlier day, say “yesterday”, “3 days ago” or “Monday”.")
-        Step(5, "You can edit anything in the list before saving.")
+        Step(1, "Amounts: “1,200” or “twelve hundred”.")
+        Step(2, "Known shops and items choose the category.")
+        Step(3, "Or say it: “500 Zaitoon category food”.")
+        Step(4, "Earlier days: “yesterday”, “Monday”.")
+        Step(5, "Edit anything before saving.")
         Text(
-            "Speech is turned into text by your phone's speech service, which usually sends audio to Google. Hisaab keeps only the text.",
+            "Your phone's speech service (usually Google) turns audio into text. Only the text is kept.",
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )
