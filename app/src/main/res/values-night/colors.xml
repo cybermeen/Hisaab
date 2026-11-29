@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The widget follows the phone, not the choice inside the app. -->
+    <color name="widget_background_start">#143239</color>
+    <color name="widget_background_middle">#1D2036</color>
+    <color name="widget_background_end">#2B1F30</color>
+    <color name="widget_edge">#2BFFFFFF</color>
+    <color name="widget_ink">#EDF0F7</color>
+    <color name="widget_muted">#BAC2D2</color>
+    <color name="widget_teal">#63D6C8</color>
+    <color name="widget_fill">#0F766D</color>
+    <color name="widget_track">#24FFFFFF</color>
+    <color name="widget_red">#FF9F95</color>
+</resources>

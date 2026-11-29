@@ -167,12 +167,16 @@ fun HisaabApp(openTarget: String? = null, onOpenHandled: () -> Unit = {}) {
     var showAdd by rememberSaveable { mutableStateOf(false) }
     val tour = remember { TourState() }
 
-    // A tap on the home-screen widget opens the expense form or voice entry once setup is done.
+    // The widget's + opens the add menu once setup is done. The form and voice entry can also be opened directly.
     LaunchedEffect(openTarget, backStackEntry != null) {
         // The screens are not set up until the first back stack entry exists.
         if (openTarget != null && backStackEntry != null) {
             if (app.settings.onboardingComplete.value) {
-                navController.navigate(if (openTarget == MainActivity.OPEN_VOICE) Routes.VOICE else Routes.entry())
+                when (openTarget) {
+                    MainActivity.OPEN_ADD -> showAdd = true
+                    MainActivity.OPEN_VOICE -> navController.navigate(Routes.VOICE)
+                    else -> navController.navigate(Routes.entry())
+                }
             }
             onOpenHandled()
         }

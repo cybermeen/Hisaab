@@ -62,4 +62,9 @@ class HisaabApplication : Application() {
     }
     val captureEngine: CaptureEngine by lazy { CaptureEngine(this, database, captureProcessor, settings, applicationScope) }
     val captureMonitor: CaptureMonitor by lazy { CaptureMonitor(this, database, settings) }
+
+    override fun onCreate() {
+        super.onCreate()
+        QuickAddWidget.watch(this)
+    }
 }

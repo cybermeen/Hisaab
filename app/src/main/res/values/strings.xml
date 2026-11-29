@@ -1,7 +1,5 @@
 <resources>
     <string name="app_name">Hisaab</string>
     <string name="widget_add">Add expense</string>
-    <string name="widget_voice">Add by voice</string>
-    <string name="widget_description">Add an expense by typing or by voice</string>
-    <string name="widget_title">Quick add</string>
+    <string name="widget_description">This month\'s spending against your budget, with a button to add an expense</string>
 </resources>

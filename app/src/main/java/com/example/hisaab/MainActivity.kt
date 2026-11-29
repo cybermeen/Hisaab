@@ -86,5 +86,6 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_OPEN = "open"
         const val OPEN_ENTRY = "entry"
         const val OPEN_VOICE = "voice"
+        const val OPEN_ADD = "add"
     }
 }

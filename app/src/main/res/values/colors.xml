@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash">#0B4F4C</color>
+    <color name="widget_background_start">#DDF3EF</color>
+    <color name="widget_background_middle">#E6E9FB</color>
+    <color name="widget_background_end">#F4E4F3</color>
+    <color name="widget_edge">#FFFFFF</color>
+    <color name="widget_ink">#1B2430</color>
+    <color name="widget_muted">#545E6E</color>
+    <color name="widget_teal">#066A64</color>
+    <color name="widget_fill">#066A64</color>
+    <color name="widget_track">#17000000</color>
+    <color name="widget_red">#B3261E</color>
 </resources>
