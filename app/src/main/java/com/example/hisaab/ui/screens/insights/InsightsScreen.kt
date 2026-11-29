@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.screens.insights
 
+import com.example.hisaab.ui.theme.InnerPanel
 import com.example.hisaab.ui.components.TransactionRowData
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
@@ -154,7 +155,7 @@ fun InsightsScreen(
                         )
                         ProgressLine(slice.percent / 100f, Teal, Modifier.padding(start = 68.dp, end = 16.dp, bottom = 10.dp), 5.dp)
                         if (open) {
-                            Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.55f))) {
+                            Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(20.dp)).background(InnerPanel)) {
                                 Payments(state.payments, onTransactionClick, showCategory = false)
                             }
                         }

@@ -1,5 +1,7 @@
 package com.example.hisaab.ui.components
 
+import com.example.hisaab.ui.theme.TealFill
+import com.example.hisaab.ui.theme.Appearance
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.example.hisaab.ui.theme.Surface
@@ -60,7 +62,10 @@ import com.example.hisaab.ui.theme.TealTint
 @Composable
 private fun Modifier.pane(shape: Shape): Modifier = frosted(
     shape, 5.dp,
-    Brush.linearGradient(listOf(Color(0xEBF1FBF8), Color(0xE8F1F1FF), Color(0xEBFDF1F7))),
+    Brush.linearGradient(
+        if (Appearance.dark) listOf(Color(0xF5223039), Color(0xF5272A3F), Color(0xF5302738))
+        else listOf(Color(0xEBF1FBF8), Color(0xE8F1F1FF), Color(0xEBFDF1F7)),
+    ),
     shadow = 0.28f,
 )
 
@@ -166,7 +171,7 @@ fun ChoiceChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .raised(CircleShape, 3.dp, if (selected) Teal else Surface)
+            .raised(CircleShape, 3.dp, if (selected) TealFill else Surface)
             .clickable(role = Role.Button, onClickLabel = action, onClick = onClick)
             .semantics { this.selected = selected }
             .padding(horizontal = 18.dp, vertical = 8.dp),

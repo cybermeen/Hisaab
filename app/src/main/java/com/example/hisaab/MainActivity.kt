@@ -1,10 +1,14 @@
 package com.example.hisaab
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import com.example.hisaab.ui.theme.Appearance
+import android.content.res.Configuration
 import android.graphics.Color
 import com.example.hisaab.ui.theme.ScreenBackground
 import androidx.compose.ui.graphics.toArgb
 import androidx.activity.SystemBarStyle
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,14 +34,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The app is light all the way down. Phones too old for dark navigation icons get a dark strip instead.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(ScreenBackground.toArgb(), Color.BLACK),
-        )
-        openTarget = intent?.getStringExtra(EXTRA_OPEN)
         val app = application as HisaabApplication
+        // Set before anything is drawn, so a dark app never flashes light first.
+        val phoneIsDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        applyLook(app.settings.look.value.isDark(phoneIsDark))
+        openTarget = intent?.getStringExtra(EXTRA_OPEN)
         setContent {
+            val look by app.settings.look.collectAsStateWithLifecycle()
+            val dark = look.isDark(isSystemInDarkTheme())
+            LaunchedEffect(dark) { applyLook(dark) }
             val showPaisa by app.settings.showPaisa.collectAsStateWithLifecycle()
             val lockEnabled by app.settings.appLockEnabled.collectAsStateWithLifecycle()
             // Turning the lock on while using the app must not lock the user out of the screen they are on.
@@ -52,6 +57,18 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    /** Colours the app and the phone's bars around it. */
+    private fun applyLook(dark: Boolean) {
+        Appearance.dark = dark
+        // Replaces the start screen picture, so it never shows through behind the app.
+        window.setBackgroundDrawable(ColorDrawable(ScreenBackground.toArgb()))
+        // Phones too old for dark navigation icons get a dark strip under the light app.
+        enableEdgeToEdge(
+            statusBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = if (dark) SystemBarStyle.dark(ScreenBackground.toArgb()) else SystemBarStyle.light(ScreenBackground.toArgb(), Color.BLACK),
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

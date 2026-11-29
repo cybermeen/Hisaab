@@ -1,5 +1,8 @@
 package com.example.hisaab.ui.screens.transactions
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.platform.LocalDensity
 import com.example.hisaab.ui.components.categoryStyle
 import com.example.hisaab.ui.components.GlassMenuItem
 import com.example.hisaab.ui.components.GlassMenu
@@ -106,18 +109,22 @@ fun TransactionsScreen(
             filled = false,
             modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
         )
+        // With larger text the three filters no longer share the width: each takes what it needs and the row scrolls.
+        val fits = LocalDensity.current.fontScale < 1.15f
+        val sideways = rememberScrollState()
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 10.dp),
+            Modifier.fillMaxWidth().then(if (fits) Modifier else Modifier.horizontalScroll(sideways)).padding(horizontal = ScreenPadding, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            MonthPickerButton(f.month, vm::setMonth, Modifier.weight(1.15f))
+            MonthPickerButton(f.month, vm::setMonth, if (fits) Modifier.weight(1.15f) else Modifier, cut = fits)
             FilterDropdown(
                 label = f.sourceId?.let { id -> state.sources.firstOrNull { it.id == id }?.displayName } ?: "Source",
                 active = f.sourceId != null,
                 options = listOf("All sources") + state.sources.map { it.displayName },
                 icons = listOf(Icons.Outlined.Layers) + state.sources.map { sourceIcon(it.type) },
                 selected = state.sources.indexOfFirst { it.id == f.sourceId } + 1,
-                modifier = Modifier.weight(1f),
+                modifier = if (fits) Modifier.weight(1f) else Modifier,
+                stretch = fits,
             ) { vm.setSource(if (it == 0) null else state.sources[it - 1].id) }
             FilterDropdown(
                 label = f.category ?: "Category",
@@ -125,7 +132,8 @@ fun TransactionsScreen(
                 options = listOf("All categories") + Categories.all,
                 icons = listOf(Icons.Outlined.Layers) + Categories.all.map { categoryStyle(it).icon },
                 selected = Categories.all.indexOf(f.category) + 1,
-                modifier = Modifier.weight(1.15f),
+                modifier = if (fits) Modifier.weight(1.15f) else Modifier,
+                stretch = fits,
             ) { vm.setCategory(if (it == 0) null else Categories.all[it - 1]) }
         }
         val narrowed = f.sourceId != null || f.category != null || f.status != StatusFilter.ALL
@@ -153,10 +161,10 @@ fun TransactionsScreen(
                 if (state.needsReviewCount > 0) item(key = "check") {
                     ToCheckCard(state.needsReviewCount, state.needsReviewMinor, onReviewClick, Modifier.padding(top = 2.dp))
                 }
-                if (!state.monthIsEmpty) item(key = "total") {
+                if (!state.monthIsEmpty && !state.noMatches) item(key = "total") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Spent this month", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.weight(1f))
-                        Text(formatMoney(state.countedMinor), style = MaterialTheme.typography.titleMedium)
+                        Text(state.totalLabel, style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.weight(1f))
+                        Text(formatMoney(state.totalMinor), style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 when {
@@ -192,11 +200,12 @@ private fun FilterDropdown(
     icons: List<ImageVector>,
     selected: Int,
     modifier: Modifier = Modifier,
+    stretch: Boolean = true,
     onPick: (Int) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        FilterPill(label, { open = true }, Modifier.fillMaxWidth(), active = active)
+        FilterPill(label, { open = true }, if (stretch) Modifier.fillMaxWidth() else Modifier, active = active, cut = stretch)
         GlassMenu(open, { open = false }) {
             options.forEachIndexed { i, option ->
                 GlassMenuItem(option, { open = false; onPick(i) }, icons[i], selected = i == selected)

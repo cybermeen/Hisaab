@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.components
 
+import com.example.hisaab.ui.theme.Appearance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,7 +71,10 @@ import kotlin.math.roundToInt
 val CardShape = RoundedCornerShape(26.dp)
 
 /** How much white lies over frosted glass: enough to keep grey text readable, little enough to see through. */
-val PanelTint = Color.White.copy(alpha = 0.24f)
+val PanelTint: Color get() = Color.White.copy(alpha = if (Appearance.dark) 0.075f else 0.24f)
+
+/** How strong the light on the glass is. On a dark page the same light would glare, so only a little of it is kept. */
+private val Light: Float get() = if (Appearance.dark) 0.2f else 1f
 
 /** True inside a glass card, where a button needs more white than the card to stand out. */
 val LocalOnPanel = compositionLocalOf { false }
@@ -110,7 +114,7 @@ fun Modifier.frosted(shape: Shape = CardShape, elevation: Dp = 8.dp, tint: Brush
         .clip(shape)
         .onGloballyPositioned { origin = it.positionInWindow() }
         .drawWithCache {
-            val sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.5f to Color.Transparent, 1f to Color.White.copy(alpha = 0.06f))
+            val sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f * Light), 0.5f to Color.Transparent, 1f to Color.White.copy(alpha = 0.06f * Light))
             onDrawBehind {
                 if (backdrop == null) drawRect(Surface) else drawBackdrop(backdrop.frosted, origin, backdrop.window)
                 drawRect(tint)
@@ -125,7 +129,7 @@ fun Modifier.frosted(shape: Shape = CardShape, elevation: Dp = 8.dp, tint: Brush
 fun Modifier.raised(shape: Shape = CardShape, elevation: Dp = 8.dp, fill: Color = Surface): Modifier {
     val tint = when {
         fill != Surface -> fill.copy(alpha = 0.9f)
-        LocalOnPanel.current -> Color.White.copy(alpha = 0.52f)
+        LocalOnPanel.current -> Color.White.copy(alpha = if (Appearance.dark) 0.12f else 0.52f)
         else -> PanelTint
     }
     return frosted(shape, elevation, SolidColor(tint))
@@ -156,8 +160,8 @@ fun Modifier.glassSource(state: HazeState): Modifier {
     return nestedScroll(watch).hazeSource(state).drawBehind { scrolls }
 }
 
-/** How much white lies over the blurred page under a floating control. */
-val GlassTint = Color.White.copy(alpha = 0.24f)
+/** What lies over the blurred page under a floating control: white by day, a deep blue-grey by night. */
+val GlassTint: Color get() = if (Appearance.dark) Color(0x80262D40) else Color.White.copy(alpha = 0.24f)
 
 /** A floating control (tab bar, round buttons, search and filters): the page behind shows through, blurred. */
 @Composable
@@ -174,7 +178,7 @@ fun Modifier.glass(shape: Shape, elevation: Dp = 12.dp, tint: Color = GlassTint)
             tints = listOf(HazeTint(tint))
             noiseFactor = 0.03f
         }
-        .drawBehind { drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.24f), 0.5f to Color.Transparent, 1f to Color.White.copy(alpha = 0.06f))) }
+        .drawBehind { drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.24f * Light), 0.5f to Color.Transparent, 1f to Color.White.copy(alpha = 0.06f * Light))) }
         .glassRim(shape)
 }
 
@@ -192,7 +196,9 @@ private fun Modifier.glassShadow(shape: Shape, elevation: Dp, strength: Float = 
             val paint = Paint()
             paint.asFrameworkPaint().apply {
                 color = android.graphics.Color.WHITE
-                setShadowLayer(elevation.toPx() * 2.8f, 0f, elevation.toPx() * 0.9f, ShadowTint.copy(alpha = strength).toArgb())
+                // A shadow has to be darker to show on a dark page.
+                val depth = if (Appearance.dark) (strength * 2.8f).coerceAtMost(1f) else strength
+                setShadowLayer(elevation.toPx() * 2.8f, 0f, elevation.toPx() * 0.9f, ShadowTint.copy(alpha = depth).toArgb())
             }
             canvas.drawPath(path, paint)
         }
@@ -227,11 +233,12 @@ private fun Modifier.glassRim(shape: Shape): Modifier = drawWithCache {
     onDrawWithContent {
         drawContent()
         clipPath(path) {
-            fade.forEach { drawPath(path, glow, alpha = 0.042f, style = it) }
-            drawPath(path, edge, style = hair)
+            fade.forEach { drawPath(path, glow, alpha = 0.042f * Light, style = it) }
+            // The hair of light on the edge is what outlines a card in the dark, so more of it is kept.
+            drawPath(path, edge, alpha = if (Appearance.dark) 0.28f else 1f, style = hair)
             shine.forEach { light ->
-                shineFade.forEach { drawPath(path, light, alpha = 0.13f, style = it) }
-                drawPath(path, light, alpha = 0.85f, style = glint)
+                shineFade.forEach { drawPath(path, light, alpha = 0.13f * Light, style = it) }
+                drawPath(path, light, alpha = 0.85f * Light, style = glint)
             }
         }
     }

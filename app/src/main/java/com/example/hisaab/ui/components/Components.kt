@@ -1,5 +1,9 @@
 package com.example.hisaab.ui.components
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.example.hisaab.ui.theme.RedFill
+import com.example.hisaab.ui.theme.TealFill
 import com.example.hisaab.ui.theme.TealTint
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
@@ -85,7 +89,7 @@ fun PrimaryButton(
 ) {
     ButtonBody(
         text, onClick, modifier.fillMaxWidth(), enabled, icon,
-        if (enabled) Modifier.raised(Pill, 4.dp, Teal) else Modifier.clip(Pill).background(DisabledFill),
+        if (enabled) Modifier.raised(Pill, 4.dp, TealFill) else Modifier.clip(Pill).background(DisabledFill),
         if (enabled) Color.White else Ink,
     )
 }
@@ -107,14 +111,14 @@ fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
 /** The final confirmation of something that cannot be undone: solid red. */
 @Composable
 fun DangerFilledButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
-    ButtonBody(text, onClick, modifier.fillMaxWidth(), true, null, Modifier.raised(Pill, 4.dp, RedText), Color.White)
+    ButtonBody(text, onClick, modifier.fillMaxWidth(), true, null, Modifier.raised(Pill, 4.dp, RedFill), Color.White)
 
 /** A compact button that sits beside text, for "Fix", "Allow" or "Set". */
 @Composable
 fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = true) =
     ButtonBody(
         text, onClick, modifier.widthIn(min = 72.dp), true, null,
-        if (primary) Modifier.raised(Pill, 3.dp, Teal) else Modifier.raised(Pill),
+        if (primary) Modifier.raised(Pill, 3.dp, TealFill) else Modifier.raised(Pill),
         if (primary) Color.White else Ink, height = 48.dp,
     )
 
@@ -306,9 +310,9 @@ fun HisaabSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, descripti
         onCheckedChange = onCheckedChange,
         modifier = modifier.semantics { contentDescription = description },
         colors = SwitchDefaults.colors(
-            checkedTrackColor = Teal,
+            checkedTrackColor = TealFill,
             checkedThumbColor = Color.White,
-            checkedBorderColor = Teal,
+            checkedBorderColor = TealFill,
             uncheckedTrackColor = Fill,
             uncheckedThumbColor = InkMuted,
             uncheckedBorderColor = InkMuted,
@@ -317,27 +321,37 @@ fun HisaabSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, descripti
 }
 
 /** A row of choices where exactly one is picked, such as Month, 6 months, Year. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().frosted(Pill, 4.dp).padding(4.dp).selectableGroup()) {
-        options.forEachIndexed { i, label ->
-            val on = i == selected
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .then(if (on) Modifier.raised(Pill, 4.dp, TealTint) else Modifier.clip(Pill))
-                    .selectable(selected = on, role = Role.Tab) { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    color = if (on) Teal else Ink,
-                    maxLines = 1,
-                )
-            }
+    @Composable
+    fun Choice(i: Int, place: Modifier) {
+        val on = i == selected
+        Box(
+            place
+                .heightIn(min = 48.dp)
+                .then(if (on) Modifier.raised(Pill, 4.dp, TealTint) else Modifier.clip(Pill))
+                .selectable(selected = on, role = Role.Tab) { onSelect(i) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                options[i],
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                color = if (on) Teal else Ink,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = if (hugeText()) 16.dp else 0.dp),
+            )
+        }
+    }
+    // With very large text the choices cannot share one line, so they take their own width and wrap.
+    if (hugeText()) {
+        FlowRow(modifier.fillMaxWidth().frosted(RoundedCornerShape(28.dp), 4.dp).padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            options.indices.forEach { Choice(it, Modifier) }
+        }
+    } else {
+        Row(modifier.fillMaxWidth().frosted(Pill, 4.dp).padding(4.dp).selectableGroup()) {
+            options.indices.forEach { Choice(it, Modifier.weight(1f)) }
         }
     }
 }
@@ -373,7 +387,7 @@ fun HisaabTextField(
                     .fillMaxWidth()
                     .heightIn(min = 54.dp)
                     .then(if (filled) Modifier.clip(shape).background(Fill) else Modifier.control(shape))
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -430,7 +444,7 @@ fun ToCheckCard(count: Int, amountMinor: Long, onClick: () -> Unit, modifier: Mo
             Text("To check", style = MaterialTheme.typography.titleMedium)
             Text("${formatMoney(amountMinor)} not counted", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
-        Box(Modifier.heightIn(min = 44.dp).raised(Pill, 3.dp, Teal).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.heightIn(min = 44.dp).raised(Pill, 3.dp, TealFill).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
             Text("Check", style = MaterialTheme.typography.labelLarge, color = Color.White)
         }
     }

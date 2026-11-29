@@ -1,5 +1,9 @@
 package com.example.hisaab.ui.screens.onboarding
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.hisaab.ui.theme.TealFill
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -96,7 +100,7 @@ private data class DemoPage(val title: String, val spoken: String)
 private val demoPages = listOf(
     DemoPage("Bank alerts add themselves", "A bank message turns into a payment in your list."),
     DemoPage("Say it, or type it", "Press the plus button and say 450 lunch. It becomes a payment."),
-    DemoPage("You check the unsure ones", "A payment Hisaab is unsure about waits until you confirm it."),
+    DemoPage("You check the unclear transactions", "A payment Hisaab is unsure about waits until you confirm it."),
 )
 
 @Composable
@@ -122,10 +126,15 @@ fun WelcomeScreen(onNext: () -> Unit, vm: OnboardingViewModel = onboardingViewMo
             ) {
                 // The picture is described in one sentence for screen readers; its parts are not read one by one.
                 Box(Modifier.fillMaxWidth().height(300.dp).clearAndSetSemantics { contentDescription = demoPages[page].spoken }, contentAlignment = Alignment.Center) {
-                    when (page) {
-                        0 -> AlertDemo()
-                        1 -> AddDemo()
-                        else -> CheckDemo()
+                    // The picture is a drawing of the app, so its words grow only as far as the drawing has room.
+                    // The sentence under it follows the phone's text size in full.
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
+                        when (page) {
+                            0 -> AlertDemo()
+                            1 -> AddDemo()
+                            else -> CheckDemo()
+                        }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -171,7 +180,7 @@ private fun AddDemo() {
     // The button is pressed first, then the two choices, then the spoken words and the payment they become.
     val press = if (p < 0.2f) 1f - 0.15f * kotlin.math.sin(p / 0.2f * Math.PI).toFloat() else 1f
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.scale(press).size(72.dp).clip(CircleShape).background(Teal), contentAlignment = Alignment.Center) {
+        Box(Modifier.scale(press).size(72.dp).clip(CircleShape).background(TealFill), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(36.dp))
         }
         Row(Modifier.alpha(appear(p, 0.2f)), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -193,7 +202,7 @@ private fun CheckDemo() {
             DemoPayment(Icons.Outlined.Check, "Counted", "Rs 1,200", Modifier.alpha(checked), TealTint, Teal)
         }
         Box(
-            Modifier.scale(if (p in 0.45f..0.6f) 0.92f else 1f).alpha(appear(p, 0.2f)).clip(CircleShape).background(Teal).padding(horizontal = 28.dp, vertical = 12.dp),
+            Modifier.scale(if (p in 0.45f..0.6f) 0.92f else 1f).alpha(appear(p, 0.2f)).clip(CircleShape).background(TealFill).padding(horizontal = 28.dp, vertical = 12.dp),
         ) { Text("Confirm", style = MaterialTheme.typography.titleMedium, color = Color.White) }
     }
 }

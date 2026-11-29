@@ -1,5 +1,8 @@
 package com.example.hisaab.ui.navigation
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import com.example.hisaab.ui.theme.TealFill
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -272,7 +275,11 @@ private fun TabBar(current: TopLevelDestination, onTab: (TopLevelDestination) ->
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(destination.icon, contentDescription = null, tint = colour, modifier = Modifier.size(24.dp))
-                    Text(destination.label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else null, color = colour, maxLines = 1)
+                    // Three names share a fixed bar, so they grow only as far as they still fit, as phone tab bars do.
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
+                        Text(destination.label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else null, color = colour, maxLines = 1)
+                    }
                 }
             }
         }
@@ -280,7 +287,7 @@ private fun TabBar(current: TopLevelDestination, onTab: (TopLevelDestination) ->
             Modifier
                 .size(72.dp)
                 .tourTarget("add")
-                .glass(CircleShape, 12.dp, Teal.copy(alpha = 0.86f))
+                .glass(CircleShape, 12.dp, TealFill.copy(alpha = 0.86f))
                 .clickable(role = Role.Button, onClick = onAdd)
                 .semantics { contentDescription = "Add an expense" },
             contentAlignment = Alignment.Center,

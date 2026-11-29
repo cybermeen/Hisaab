@@ -6,6 +6,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Light or dark. Not every phone offers a dark setting of its own, so it can also be picked here. */
+enum class Look(val label: String) {
+    PHONE("System default"), LIGHT("Light"), DARK("Dark");
+
+    fun isDark(phoneIsDark: Boolean) = this == DARK || (this == PHONE && phoneIsDark)
+}
+
 /** Small user preferences. Display and switches only: nothing here changes how money is stored. */
 class AppSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("hisaab_settings", Context.MODE_PRIVATE)
@@ -19,6 +26,14 @@ class AppSettings(context: Context) {
         prefs.edit().putBoolean(KEY_SHOW_PAISA, show).apply()
         Money.displayPaisa = show
         _showPaisa.value = show
+    }
+
+    private val _look = MutableStateFlow(Look.entries.firstOrNull { it.name == prefs.getString(KEY_LOOK, null) } ?: Look.PHONE)
+    val look: StateFlow<Look> = _look.asStateFlow()
+
+    fun setLook(look: Look) {
+        prefs.edit().putString(KEY_LOOK, look.name).apply()
+        _look.value = look
     }
 
     private val _onboardingComplete = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING, false))
@@ -154,6 +169,7 @@ class AppSettings(context: Context) {
         _readPastMessages.value = false
         _readNewSenders.value = true
         _tourSeen.value = false
+        _look.value = Look.PHONE
     }
 
     private companion object {
@@ -171,5 +187,6 @@ class AppSettings(context: Context) {
         const val KEY_CAPTURE_FROM = "capture_from"
         const val KEY_NEW_SENDERS = "read_new_senders"
         const val KEY_TOUR = "tour_seen"
+        const val KEY_LOOK = "look"
     }
 }

@@ -349,7 +349,7 @@ class UiFlowTest {
         tap("Next")
         sees("Say it, or type it")
         tap("Next")
-        sees("You check the unsure ones")
+        sees("You check the unclear transactions")
         tap("Get started")
         sees("Read your alerts")
         assertTrue(!app.settings.aiReader.value)

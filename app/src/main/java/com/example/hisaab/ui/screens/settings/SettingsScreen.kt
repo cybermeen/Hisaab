@@ -1,5 +1,10 @@
 package com.example.hisaab.ui.screens.settings
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.outlined.DarkMode
+import com.example.hisaab.ui.components.GlassMenuItem
+import com.example.hisaab.ui.components.GlassMenu
+import com.example.hisaab.data.settings.Look
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,6 +78,8 @@ fun SettingsScreen(
     val lastCaptureAt by vm.lastCaptureAt.collectAsStateWithLifecycle()
     val ownerNames by vm.ownerNames.collectAsStateWithLifecycle()
     var editingName by remember { mutableStateOf(false) }
+    val look by vm.look.collectAsStateWithLifecycle()
+    var choosingLook by remember { mutableStateOf(false) }
     var developer by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshPermissions() }
@@ -95,6 +102,15 @@ fun SettingsScreen(
             ListRow(Icons.Outlined.Rule, "Category rules", subtitle = "Which category each shop gets", onClick = onRules)
             RowDivider()
             ListRow(Icons.Outlined.Person, "Your name", subtitle = ownerNames.ifBlank { "Spots your own transfers" }, onClick = { editingName = true })
+            RowDivider()
+            Box {
+                ListRow(Icons.Outlined.DarkMode, "Appearance", subtitle = look.label, onClick = { choosingLook = true })
+                GlassMenu(choosingLook, { choosingLook = false }) {
+                    Look.entries.forEach { option ->
+                        GlassMenuItem(option.label, { choosingLook = false; vm.setLook(option) }, selected = option == look)
+                    }
+                }
+            }
             RowDivider()
             ListRow(Icons.Outlined.Pin, "Show paisa", subtitle = "Rs 1,250.00", trailing = { HisaabSwitch(showPaisa, vm::setShowPaisa, "Show paisa") })
             RowDivider()

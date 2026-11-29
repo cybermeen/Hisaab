@@ -50,6 +50,9 @@ data class TransactionsUiState(
     val monthLabel: String = "",
     /** Counted spending for the month (confirmed, not a transfer), credits deducted. */
     val countedMinor: Long = 0,
+    /** The line above the list: the month's spending, or the total of the filtered payments when a filter is on. */
+    val totalLabel: String = "Spent this month",
+    val totalMinor: Long = 0,
     val needsReviewCount: Int = 0,
     /** What those items add up to; stated next to the counted total (IR2). */
     val needsReviewMinor: Long = 0,
@@ -111,7 +114,10 @@ class TransactionsViewModel(private val app: HisaabApplication) : ViewModel() {
                 rows = items.map { it.toRowData(byId, now, dated = false) },
             )
         }
+        val (totalLabel, totalMinor) = total(f, rows, matching)
         return TransactionsUiState(
+            totalLabel = totalLabel,
+            totalMinor = totalMinor,
             loading = false,
             filters = f,
             sources = sources,
@@ -123,6 +129,18 @@ class TransactionsViewModel(private val app: HisaabApplication) : ViewModel() {
             noMatches = rows.isNotEmpty() && matching.isEmpty(),
             monthIsEmpty = rows.isEmpty(),
         )
+    }
+
+    private fun total(f: Filters, all: List<TransactionEntity>, shown: List<TransactionEntity>): Pair<String, Long> {
+        val confirmed = shown.filter { it.status == TxnStatus.CONFIRMED }
+        return when {
+            f.status == StatusFilter.INCOME -> "Money in, filtered" to confirmed.sumOf { it.amountMinor }
+            f.status == StatusFilter.TRANSFERS -> "Moved, filtered" to confirmed.filter { it.direction == Direction.DEBIT }.sumOf { it.amountMinor }
+            f.status == StatusFilter.REVIEW -> "Not counted yet" to shown.sumOf { it.amountMinor }
+            f.status == StatusFilter.ALL && f.sourceId == null && f.category == null && f.query.isBlank() ->
+                "Spent this month" to all.filter { it.status == TxnStatus.CONFIRMED && !it.isTransfer }.sumOf(::signed)
+            else -> "Spent, filtered" to confirmed.filter { !it.isTransfer }.sumOf(::signed)
+        }
     }
 
     private fun signed(t: TransactionEntity) = if (t.direction == Direction.DEBIT) t.amountMinor else 0L

@@ -1,5 +1,7 @@
 package com.example.hisaab.ui.components
 
+import com.example.hisaab.ui.theme.MonthTile
+import com.example.hisaab.ui.theme.TealFill
 import com.example.hisaab.ui.theme.Ink
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.selected
@@ -55,11 +57,12 @@ fun monthLabelShort(range: MonthRange): String = SimpleDateFormat("MMM yyyy", Lo
 
 /** The month shown, with a down arrow. Tapping it opens [MonthPickerDialog]. Used by Home and Activity. */
 @Composable
-fun MonthPickerButton(selected: MonthRange, onPick: (MonthRange) -> Unit, modifier: Modifier = Modifier) {
+fun MonthPickerButton(selected: MonthRange, onPick: (MonthRange) -> Unit, modifier: Modifier = Modifier, cut: Boolean = true) {
     var open by remember { mutableStateOf(false) }
     FilterPill(
         monthLabelShort(selected), { open = true },
         modifier.semantics { contentDescription = "Month: ${monthLabel(selected)}. Tap to change." },
+        cut = cut,
     )
     if (open) MonthPickerDialog(selected, onDismiss = { open = false }, onPick = { open = false; onPick(it) })
 }
@@ -91,7 +94,7 @@ fun MonthPickerDialog(selected: MonthRange, onDismiss: () -> Unit, onPick: (Mont
                                 .weight(1f)
                                 .heightIn(min = 50.dp)
                                 .clip(CircleShape)
-                                .background(if (isSelected) Teal else if (future) Fill else Color.White.copy(alpha = 0.75f))
+                                .background(if (isSelected) TealFill else if (future) Fill else MonthTile)
                                 .clickable(enabled = !future, role = Role.Button) { onPick(Months.range(year, month)) }
                                 .semantics { this.selected = isSelected },
                             contentAlignment = Alignment.Center,

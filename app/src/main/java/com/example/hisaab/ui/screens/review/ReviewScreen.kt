@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.screens.review
 
+import com.example.hisaab.ui.components.hugeText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -102,9 +103,17 @@ fun ReviewScreen(
 
 @Composable
 private fun GroupHeader(title: String, caption: String) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
-        Text(caption, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+    @Composable
+    fun Title(place: Modifier) = Text(title, style = MaterialTheme.typography.titleMedium, modifier = place.semantics { heading() })
+
+    @Composable
+    fun Caption() = Text(caption, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+
+    // With very large text the caption goes under the title instead of squeezing it.
+    if (hugeText()) {
+        Column(Modifier.fillMaxWidth().padding(top = 4.dp)) { Title(Modifier); Caption() }
+    } else {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) { Title(Modifier.weight(1f)); Caption() }
     }
 }
 
@@ -161,7 +170,10 @@ private fun ReviewCard(
                 DangerButton("Not mine", { vm.notMine(txn) })
             } else {
                 if (txn.category == null || suggested) {
-                    Text(if (suggested) "Category" else "Choose a category", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                    // Some reasons already end by asking for this, so it is not asked twice.
+                    if (txn.reviewReason?.hint?.endsWith("Choose a category.") != true) {
+                        Text(if (suggested) "Category" else "Choose a category", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                    }
                     CategoryPicker(picked ?: txn.category, { picks[txn.txnId] = it })
                 }
                 PrimaryButton("Confirm", { vm.confirm(txn, picked) }, enabled = !needsCategory)

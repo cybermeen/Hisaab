@@ -26,10 +26,12 @@ import com.example.hisaab.ui.theme.TealTint
 
 /**
  * A filter that opens a menu or a picker. The left side gets more padding than the arrow side, because the arrow already
- * carries its own space, so the two sides look even. A long label is cut short before the arrow. [active] marks a filter that is narrowing the list.
+ * carries its own space, so the two sides look even. A long label is cut short before the arrow.
+ * [active] marks a filter that is narrowing the list. Pass [cut] as false where the pill sits in a row that scrolls
+ * sideways: there is no width to cut against, and the whole label is shown.
  */
 @Composable
-fun FilterPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, active: Boolean = false) {
+fun FilterPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, active: Boolean = false, cut: Boolean = true) {
     val colour = if (active) Teal else Ink
     Row(
         modifier = modifier
@@ -47,7 +49,7 @@ fun FilterPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
             color = colour,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = if (cut) Modifier.weight(1f, fill = false) else Modifier,
         )
         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = colour, modifier = Modifier.size(18.dp))
     }

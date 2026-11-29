@@ -1,5 +1,10 @@
 package com.example.hisaab.ui.screens.voice
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.example.hisaab.ui.components.hugeText
+import com.example.hisaab.ui.theme.RedFill
+import com.example.hisaab.ui.theme.TealFill
 import com.example.hisaab.ui.components.GlassMenuItem
 import com.example.hisaab.ui.components.GlassMenu
 import android.Manifest
@@ -68,6 +73,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -266,10 +273,17 @@ private fun Example() {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Say it like this", style = MaterialTheme.typography.labelLarge, color = InkMuted)
-        Crossfade(phase.toInt().coerceIn(0, examples.lastIndex), label = "sentence") {
-            Text("“${examples[it]}”", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Box(contentAlignment = Alignment.Center) {
+            // Every sentence takes up its room unseen, so the height never changes and nothing below jumps.
+            examples.forEach { ExampleText(it, Modifier.alpha(0f).clearAndSetSemantics {}) }
+            Crossfade(phase.toInt().coerceIn(0, examples.lastIndex), label = "sentence") { ExampleText(examples[it]) }
         }
     }
+}
+
+@Composable
+private fun ExampleText(sentence: String, modifier: Modifier = Modifier) {
+    Text("“$sentence”", modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -278,7 +292,7 @@ private fun MicButton(listening: Boolean, small: Boolean, onClick: () -> Unit) {
         Modifier
             .size(if (small) 72.dp else 112.dp)
             .clip(CircleShape)
-            .background(if (listening) RedText else Teal)
+            .background(if (listening) RedFill else TealFill)
             .clickable(role = Role.Button, onClickLabel = if (listening) "Stop listening" else "Start listening", onClick = onClick)
             .semantics { contentDescription = if (listening) "Stop listening" else "Microphone" },
         contentAlignment = Alignment.Center,
@@ -303,9 +317,10 @@ private fun DraftCard(row: DraftRow, sources: List<SourceEntity>, onRemove: () -
                     val from = sources.firstOrNull { it.id == row.sourceId && it.type != SourceType.CASH }?.let { " · ${it.displayName}" }.orEmpty()
                     Text("${row.category ?: "No category"} · ${dayText(row.occurredAt)}, ${clockText(row.occurredAt)}$from", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                 }
-                RoundButton(if (row.open) Icons.Outlined.Check else Icons.Outlined.Edit, if (row.open) "Finish changing $title" else "Change $title", { row.open = !row.open })
-                RoundButton(Icons.Outlined.Close, "Remove $title", onRemove)
+                if (!hugeText()) DraftButtons(row, title, onRemove)
             }
+            // With very large text the two buttons get their own line, so the words keep the full width.
+            if (hugeText()) Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(10.dp)) { DraftButtons(row, title, onRemove) }
             if (askAmount || row.open) {
                 HisaabTextField(
                     value = row.amountText,
@@ -326,6 +341,14 @@ private fun DraftCard(row: DraftRow, sources: List<SourceEntity>, onRemove: () -
     }
 }
 
+/** Change (or finish changing) one heard expense, and remove it. */
+@Composable
+private fun DraftButtons(row: DraftRow, title: String, onRemove: () -> Unit) {
+    RoundButton(if (row.open) Icons.Outlined.Check else Icons.Outlined.Edit, if (row.open) "Finish changing $title" else "Change $title", { row.open = !row.open })
+    RoundButton(Icons.Outlined.Close, "Remove $title", onRemove)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Details(row: DraftRow, sources: List<SourceEntity>) {
     var categoryOpen by remember { mutableStateOf(false) }
@@ -359,7 +382,7 @@ private fun Details(row: DraftRow, sources: List<SourceEntity>) {
             sources.forEach { s -> GlassMenuItem(s.displayName, { row.sourceId = s.id; sourceOpen = false }, selected = s.id == row.sourceId) }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Chip(Icons.Outlined.CalendarToday, dayText(row.occurredAt), "Change the day") { pickDay = true }
         Chip(Icons.Outlined.Schedule, clockText(row.occurredAt), "Change the time") { pickTime = true }
     }

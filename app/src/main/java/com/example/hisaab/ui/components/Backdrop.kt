@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.components
 
+import com.example.hisaab.ui.theme.Appearance
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -33,12 +34,13 @@ val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 fun ProvideBackdrop(content: @Composable () -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     // Dialogs and sheets are windows of their own; they take the picture of the main one from here.
-    val backdrop = remember(window) { if (window.width > 0 && window.height > 0) paintBackdrop(window) else null }
+    val dark = Appearance.dark
+    val backdrop = remember(window, dark) { if (window.width > 0 && window.height > 0) paintBackdrop(window, dark) else null }
     CompositionLocalProvider(LocalBackdrop provides backdrop, content = content)
 }
 
 /** The aurora: a pale wash with soft pools of colour, calm to look at, with enough colour for the glass to show. */
-private fun paintBackdrop(window: IntSize): Backdrop {
+private fun paintBackdrop(window: IntSize, dark: Boolean): Backdrop {
     // Half size is enough for colours this soft.
     val width = (window.width / 2).coerceAtLeast(1)
     val height = (window.height / 2).coerceAtLeast(1)
@@ -56,17 +58,20 @@ private fun paintBackdrop(window: IntSize): Backdrop {
         canvas.drawCircle(x, y, radius, paint)
     }
     // Six wide, soft pools of colour that run into one another.
-    glow(0xE0ADE9DE.toInt(), 0f, h * 0.08f, w * 0.95f)
-    glow(0xD9D3CAF9.toInt(), w * 1.05f, h * 0.24f, w * 0.8f)
-    glow(0xD9C2D3FC.toInt(), w * 0.2f, h * 0.45f, w * 0.85f)
-    glow(0xD9F8CFE8.toInt(), w, h * 0.66f, w * 0.85f)
-    glow(0xE0FFD8BC.toInt(), w * 0.05f, h * 0.82f, w * 0.8f)
-    glow(0xD9BFE2F9.toInt(), w * 0.75f, h, w * 0.8f)
+    // In the dark the same pools are deep and quiet, like the colours at night.
+    fun pool(light: Long, night: Long) = (if (dark) night else light).toInt()
+    glow(pool(0xE0ADE9DE, 0xC0115049), 0f, h * 0.08f, w * 0.95f)
+    glow(pool(0xD9D3CAF9, 0xB0322A66), w * 1.05f, h * 0.24f, w * 0.8f)
+    glow(pool(0xD9C2D3FC, 0xA61C3264), w * 0.2f, h * 0.45f, w * 0.85f)
+    glow(pool(0xD9F8CFE8, 0x99481F42), w, h * 0.66f, w * 0.85f)
+    glow(pool(0xE0FFD8BC, 0x80432A22), w * 0.05f, h * 0.82f, w * 0.8f)
+    glow(pool(0xD9BFE2F9, 0xA615344F), w * 0.75f, h, w * 0.8f)
 
     // A little light in the middle: a tall oval that fades out gradually, so colour still comes through around it.
     paint.shader = RadialGradient(
         w * 0.5f, h * 0.5f, w * 0.72f,
-        intArrayOf(0x66FFFFFF, 0x4DFFFFFF, 0x1FFFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP,
+        if (dark) intArrayOf(0x0DFFFFFF, 0x0AFFFFFF, 0x05FFFFFF, 0x00FFFFFF) else intArrayOf(0x66FFFFFF, 0x4DFFFFFF, 0x1FFFFFFF, 0x00FFFFFF),
+        floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP,
     ).apply { setLocalMatrix(Matrix().apply { setScale(1f, 1.45f, w * 0.5f, h * 0.5f) }) }
     canvas.drawRect(0f, 0f, w, h, paint)
 

@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.screens.settings
 
+import com.example.hisaab.data.settings.Look
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -30,6 +31,9 @@ class SettingsViewModel(private val app: HisaabApplication) : ViewModel() {
     val isDebugBuild get() = app.isDebugBuild
     val versionName: String
         get() = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+
+    val look = app.settings.look
+    fun setLook(look: Look) = app.settings.setLook(look)
 
     fun refreshPermissions() = app.captureMonitor.refresh()
 

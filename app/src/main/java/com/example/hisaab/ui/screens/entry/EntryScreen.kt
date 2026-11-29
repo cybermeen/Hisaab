@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.screens.entry
 
+import com.example.hisaab.ui.components.hugeText
 import com.example.hisaab.ui.components.GlassMenuItem
 import com.example.hisaab.ui.components.GlassMenu
 import androidx.compose.foundation.clickable
@@ -117,9 +118,14 @@ fun EntryScreen(
                 CategoryPicker(vm.category, vm::pickCategory, recent = recent)
 
                 // Date and time
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PickerChip(Icons.Outlined.CalendarToday, dateOf(vm.occurredAt), "Change date", Modifier.weight(1f)) { datePicker = true }
-                    PickerChip(Icons.Outlined.Schedule, clockText(vm.occurredAt), "Change time", Modifier.widthIn(min = 128.dp)) { timePicker = true }
+                if (hugeText()) {
+                    PickerChip(Icons.Outlined.CalendarToday, dateOf(vm.occurredAt), "Change date", Modifier.fillMaxWidth()) { datePicker = true }
+                    PickerChip(Icons.Outlined.Schedule, clockText(vm.occurredAt), "Change time", Modifier.fillMaxWidth()) { timePicker = true }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PickerChip(Icons.Outlined.CalendarToday, dateOf(vm.occurredAt), "Change date", Modifier.weight(1f)) { datePicker = true }
+                        PickerChip(Icons.Outlined.Schedule, clockText(vm.occurredAt), "Change time", Modifier.widthIn(min = 128.dp)) { timePicker = true }
+                    }
                 }
 
                 // Source

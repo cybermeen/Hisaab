@@ -1,5 +1,6 @@
 package com.example.hisaab.ui.screens.home
 
+import com.example.hisaab.ui.theme.Appearance
 import com.example.hisaab.ui.theme.OverBudgetRed
 import com.example.hisaab.ui.theme.Hairline
 import com.example.hisaab.ui.theme.Ink
@@ -313,23 +314,41 @@ private fun BudgetLine(state: HomeUiState, onClick: () -> Unit) {
         }
         ProgressLine(if (budget > 0) state.spentMinor.toFloat() / budget else 0f, if (over) OverBudgetRed else Teal, height = 10.dp)
         Text(
-            "Budget ${formatMoney(budget)}" + if (state.isCurrentMonth) " · $daysLeft day${if (daysLeft == 1) "" else "s"} left" else "",
+            "Budget ${formatMoney(budget)}" + when {
+                !state.isCurrentMonth -> ""
+                daysLeft == 0 -> " · Last day"
+                else -> " · $daysLeft day${if (daysLeft == 1) "" else "s"} left"
+            },
             style = MaterialTheme.typography.bodySmall, color = InkMuted,
         )
     }
 }
 
 /** The spending card's pearl glass: whiter than the cards around it, tinted so that no part of it is plain white. */
-private val PearlTint = listOf(Color(0xA8EAFBF7), Color(0x94EEF0FF), Color(0xA8FDEBF4))
+private val PearlTint: List<Color>
+    get() = if (Appearance.dark) listOf(Color(0x8C1B3A40), Color(0x7A262B4C), Color(0x8C3A2440))
+    else listOf(Color(0xA8EAFBF7), Color(0x94EEF0FF), Color(0xA8FDEBF4))
 
 /** The colours in the pearl: each with the point it spreads from (as parts of the card) and how far (of the width). */
-private val PearlColours = listOf(
+private val PearlColours: List<Triple<Color, Offset, Float>>
+    get() = if (Appearance.dark) NightColours else DayColours
+
+private val DayColours = listOf(
     Triple(Color(0x8A5FDCCB), Offset(0.08f, 0.24f), 0.62f),
     Triple(Color(0x7A92AAFF), Offset(0.58f, 0.34f), 0.6f),
     Triple(Color(0x7AFF9BCB), Offset(1.0f, 0.2f), 0.56f),
     Triple(Color(0x66B59CFF), Offset(0.88f, 0.8f), 0.62f),
     Triple(Color(0x5C79D6F0), Offset(0.12f, 0.88f), 0.6f),
     Triple(Color(0x52FFC2A0), Offset(0.52f, 1.0f), 0.5f),
+)
+
+private val NightColours = listOf(
+    Triple(Color(0x661FA896), Offset(0.08f, 0.24f), 0.62f),
+    Triple(Color(0x523F62D8), Offset(0.58f, 0.34f), 0.6f),
+    Triple(Color(0x47C04C8C), Offset(1.0f, 0.2f), 0.56f),
+    Triple(Color(0x4D7658D0), Offset(0.88f, 0.8f), 0.62f),
+    Triple(Color(0x38248FB4), Offset(0.12f, 0.88f), 0.6f),
+    Triple(Color(0x29B8704A), Offset(0.52f, 1.0f), 0.5f),
 )
 
 /** Big rupee amount with the paisa a little smaller, e.g. "Rs 18,420" + ".00". */

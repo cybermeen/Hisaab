@@ -107,9 +107,14 @@ fun CategoryBars(
             ) {
                 IconTile(categoryStyle(bar.name).icon, size = 38.dp)
                 Column(Modifier.weight(1f)) {
-                    Row {
-                        Text(bar.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (hugeText()) {
+                        Text(bar.name, style = MaterialTheme.typography.titleMedium)
                         Text(amount, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+                    } else {
+                        Row {
+                            Text(bar.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f))
+                            Text(amount, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+                        }
                     }
                     ProgressLine(fraction, if (warn) OverBudgetRed else Teal, Modifier.padding(top = 6.dp), 6.dp)
                     if (budget != null || status != null) {

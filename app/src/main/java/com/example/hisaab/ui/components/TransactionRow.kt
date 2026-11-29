@@ -55,6 +55,17 @@ fun TransactionRow(data: TransactionRowData, modifier: Modifier = Modifier, onCl
     val categoryText = data.category ?: "No category"
     val tap = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier
 
+    val huge = hugeText()
+
+    @Composable
+    fun Amount() = Text(
+        amountText,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = if (data.direction == Direction.CREDIT) GreenText else Ink,
+        maxLines = 1,
+    )
+
     Row(
         modifier = modifier
             .then(tap)
@@ -76,15 +87,10 @@ fun TransactionRow(data: TransactionRowData, modifier: Modifier = Modifier, onCl
                 }
                 append(data.subtitle)
             }
-            Text(line, style = MaterialTheme.typography.bodySmall, color = InkMuted, maxLines = 2)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = InkMuted, maxLines = if (huge) 3 else 2)
+            if (huge) Amount()
         }
-        Text(
-            amountText,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = if (data.direction == Direction.CREDIT) GreenText else Ink,
-            maxLines = 1,
-        )
+        if (!huge) Amount()
         if (onClick != null) Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
     }
 }
