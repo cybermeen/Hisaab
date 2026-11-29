@@ -25,7 +25,6 @@ import androidx.fragment.app.FragmentActivity
 import com.example.hisaab.ui.components.AppIcons
 import com.example.hisaab.ui.components.PrimaryButton
 import com.example.hisaab.ui.theme.InkMuted
-import com.example.hisaab.ui.theme.InkNavy
 
 /** Whether the phone has any screen lock Hisaab can ask for. Without one, the lock is skipped rather than trapping the user. */
 fun canLock(activity: FragmentActivity): Boolean =

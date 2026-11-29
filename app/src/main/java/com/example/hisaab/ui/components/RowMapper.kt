@@ -17,20 +17,22 @@ fun sourceLabel(source: SourceEntity?): String = when (source?.type) {
     else -> source?.displayName ?: "Unknown source"
 }
 
-/** One mapping for every list, so the transaction card looks identical everywhere (IR13). */
-fun TransactionEntity.toRowData(sources: Map<String, SourceEntity>, now: Long = System.currentTimeMillis()): TransactionRowData =
+/**
+ * One mapping for every list, so the transaction card looks identical everywhere (IR13). The screens where a payment is
+ * being judged ([judging]) also name where it came from, and leave out "To check", which the screen itself says.
+ */
+fun TransactionEntity.toRowData(sources: Map<String, SourceEntity>, now: Long = System.currentTimeMillis(), judging: Boolean = false, dated: Boolean = true): TransactionRowData =
     TransactionRowData(
         txnId = txnId,
         merchant = merchant,
         amountMinor = amountMinor,
         direction = direction,
-        subtitle = "${timeText(occurredAt, now)} · ${sourceLabel(sources[sourceId])}",
+        subtitle = timeText(occurredAt, if (dated) now else occurredAt) + if (judging) " · ${sourceLabel(sources[sourceId])}" else "",
         category = category,
         badge = when {
-            status == TxnStatus.UNCLEAR -> RowBadge(reviewReason?.label ?: "Needs review", PillKind.Warning)
-            status == TxnStatus.POSSIBLE_DUPLICATE -> RowBadge("Possible duplicate", PillKind.Danger)
+            !judging && (status == TxnStatus.UNCLEAR || status == TxnStatus.POSSIBLE_DUPLICATE) -> RowBadge("To check", PillKind.Warning)
             isTransfer -> RowBadge("Own accounts", PillKind.Neutral)
-            direction == Direction.CREDIT -> RowBadge("Credit", PillKind.Good)
+            direction == Direction.CREDIT -> RowBadge("Money in", PillKind.Good)
             else -> null
         },
     )

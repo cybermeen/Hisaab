@@ -1,6 +1,5 @@
 package com.example.hisaab.ui.screens.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,14 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -26,62 +24,52 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.hisaab.ui.components.categoryStyle
+import com.example.hisaab.ui.components.raised
+import com.example.hisaab.ui.theme.Ink
 import com.example.hisaab.ui.theme.InkMuted
-import com.example.hisaab.ui.theme.InkNavy
-import com.example.hisaab.ui.theme.PanelBlue
+import com.example.hisaab.ui.theme.ScreenBackground
+import com.example.hisaab.ui.theme.Surface
+import com.example.hisaab.ui.theme.Teal
 
-/**
- * The Add sheet (S11): Speak and Type side by side with equal weight (IR6), then recent categories.
- * Speak opens the voice screen, where several expenses can be said at once.
- */
+/** The sheet behind the add button: speak or type, or start from a category used lately. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddSheet(recentCategories: List<String>, onDismiss: () -> Unit, onType: (category: String?) -> Unit, onSpeak: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = ScreenBackground,
     ) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Add a cash expense", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal))
-                    Text("Digital spending is captured automatically.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, contentDescription = "Close") }
-            }
+            Text("Add expense", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ActionTile(Icons.Outlined.Mic, "Speak", "Add several at once", enabled = true, onClick = onSpeak, modifier = Modifier.weight(1f))
-                ActionTile(Icons.Outlined.Keyboard, "Type", "One at a time", enabled = true, onClick = { onType(null) }, modifier = Modifier.weight(1f))
+                ActionTile(Icons.Outlined.Mic, "Speak", "\"450 lunch\"", Teal, Color.White, onSpeak, Modifier.weight(1f))
+                ActionTile(Icons.Outlined.Keyboard, "Type", "One expense", Surface, Ink, { onType(null) }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(20.dp))
-            Text("Recent categories", style = MaterialTheme.typography.labelLarge, color = InkMuted)
+            Text("Quick type", style = MaterialTheme.typography.labelLarge, color = InkMuted, modifier = Modifier.padding(start = 4.dp))
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 recentCategories.take(3).forEach { category ->
-                    val style = categoryStyle(category)
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 64.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(PanelBlue)
+                            .heightIn(min = 72.dp)
+                            .raised(RoundedCornerShape(18.dp))
                             .clickable(role = Role.Button, onClickLabel = "Add a $category expense") { onType(category) }
                             .padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(style.icon, null, tint = InkNavy, modifier = Modifier.size(20.dp))
+                        Icon(categoryStyle(category).icon, null, tint = Ink, modifier = Modifier.size(22.dp))
                         Text(category, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
@@ -91,22 +79,20 @@ fun AddSheet(recentCategories: List<String>, onDismiss: () -> Unit, onType: (cat
 }
 
 @Composable
-private fun ActionTile(icon: ImageVector, label: String, caption: String?, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun ActionTile(icon: ImageVector, label: String, caption: String, fill: Color, content: Color, onClick: () -> Unit, modifier: Modifier) {
     Column(
         modifier = modifier
-            .heightIn(min = 100.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(PanelBlue)
-            .alpha(if (enabled) 1f else 0.55f)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 140.dp)
+            .raised(RoundedCornerShape(28.dp), 6.dp, fill)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(16.dp)
-            .semantics(mergeDescendants = true) { contentDescription = if (caption != null) "$label. $caption" else label },
+            .semantics(mergeDescendants = true) {},
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, tint = InkNavy, modifier = Modifier.size(26.dp))
+        Icon(icon, null, tint = content, modifier = Modifier.size(44.dp))
         Spacer(Modifier.height(8.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium)
-        if (caption != null) Text(caption, style = MaterialTheme.typography.labelSmall, color = InkMuted)
+        Text(label, style = MaterialTheme.typography.titleLarge, color = content)
+        Text(caption, style = MaterialTheme.typography.bodySmall, color = content)
     }
 }

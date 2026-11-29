@@ -1,11 +1,13 @@
 package com.example.hisaab.ui.screens.settings
 
+import com.example.hisaab.ui.components.GlassDialog
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import com.example.hisaab.ui.components.ChoiceChip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,7 +17,6 @@ import com.example.hisaab.data.categorize.MerchantDictionary
 import com.example.hisaab.data.categorize.RuleBasedCategorizer
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.AssistChip
 import com.example.hisaab.data.model.Categories
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.theme.Teal
@@ -51,7 +52,7 @@ import com.example.hisaab.ui.components.HisaabTopBar
 import com.example.hisaab.ui.components.ScreenColumn
 import com.example.hisaab.ui.components.categoryStyle
 import com.example.hisaab.ui.theme.InkMuted
-import com.example.hisaab.ui.theme.PanelBlue
+import com.example.hisaab.ui.theme.Hairline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -127,7 +128,7 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(categoryStyle(rule.category).icon, null, tint = categoryStyle(rule.category).color, modifier = Modifier.size(22.dp))
+                        Icon(categoryStyle(rule.category).icon, null, modifier = Modifier.size(22.dp))
                         Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Edit rule") { editing = rule }.padding(vertical = 10.dp)) {
                             Text("${rule.merchantKey.replaceFirstChar { it.uppercase() }}*", style = MaterialTheme.typography.titleMedium)
                             Text("Always categorised as ${rule.category}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
@@ -139,7 +140,7 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
                             Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove rule for ${rule.merchantKey}")
                         }
                     }
-                    if (index < rules.lastIndex) HorizontalDivider(color = PanelBlue)
+                    if (index < rules.lastIndex) HorizontalDivider(color = Hairline)
                 }
             }
         }
@@ -156,7 +157,7 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
         builtIn.forEach { (category, places) ->
             val style = categoryStyle(category)
             val expanded = category in open
-            Card(border = true) {
+            Card {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -168,20 +169,20 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(style.icon, null, tint = style.color, modifier = Modifier.size(22.dp))
+                    Icon(style.icon, null, modifier = Modifier.size(22.dp))
                     Text(category, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Text("${places.size} places", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = InkMuted)
                 }
                 if (expanded) {
                     @OptIn(ExperimentalLayoutApi::class)
-                    FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         places.forEach { place ->
-                            AssistChip(
-                                onClick = { changingPlace = place to category },
-                                label = { Text(place) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            )
+                            ChoiceChip(place, { changingPlace = place to category }, action = "Change the category for $place")
                         }
                     }
                 }
@@ -197,27 +198,22 @@ fun RulesScreen(onBack: () -> Unit, vm: RulesViewModel = appViewModel { _, app -
 private fun EditRuleDialog(rule: CategoryRuleEntity, onDismiss: () -> Unit, onSave: (merchant: String, category: String) -> Unit) {
     var merchant by remember { mutableStateOf(rule.merchantKey.replaceFirstChar { it.uppercase() }) }
     var category by remember { mutableStateOf(rule.category) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit rule") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                HisaabTextField(merchant, { merchant = it }, "Merchant name", Modifier.fillMaxWidth())
-                Text("Always categorise as", style = MaterialTheme.typography.labelLarge, color = InkMuted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Categories.all.forEach { c ->
-                        FilterChip(
-                            selected = category == c,
-                            onClick = { category = c },
-                            label = { Text(c) },
-                            leadingIcon = { Icon(categoryStyle(c).icon, null, modifier = Modifier.size(16.dp)) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
-                    }
+    GlassDialog(onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Edit rule", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            HisaabTextField(merchant, { merchant = it }, "Merchant name", Modifier.fillMaxWidth())
+            Text("Always categorise as", style = MaterialTheme.typography.labelLarge, color = InkMuted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Categories.all.forEach { c ->
+                    ChoiceChip(c, { category = c }, icon = categoryStyle(c).icon, selected = category == c)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { onSave(merchant, category) }, enabled = merchant.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Save", color = Teal) } },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
-    )
+            Row(Modifier.align(Alignment.End)) {
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel", color = Teal) }
+                TextButton(onClick = { onSave(merchant, category) }, enabled = merchant.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Save", color = if (merchant.isNotBlank()) Teal else InkMuted)
+                }
+            }
+        }
+    }
 }

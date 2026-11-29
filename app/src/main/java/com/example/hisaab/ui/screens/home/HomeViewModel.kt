@@ -1,5 +1,8 @@
 package com.example.hisaab.ui.screens.home
 
+import kotlinx.coroutines.flow.map
+import com.example.hisaab.data.model.TxnStatus
+import com.example.hisaab.data.model.Direction
 import com.example.hisaab.ui.components.CategoryBar
 import com.example.hisaab.data.categorize.RuleBasedCategorizer
 import com.example.hisaab.data.model.Channel
@@ -52,6 +55,8 @@ data class HomeUiState(
     val isCurrentMonth: Boolean = true,
     val hasAnyTransactions: Boolean = false,
     val spentMinor: Long = 0,
+    /** Spending on each day of the month, the first day first. */
+    val daily: List<Long> = emptyList(),
     /** Null when no budget has been set for this month. */
     val budgetMinor: Long? = null,
     val dayOfMonth: Int = 1,
@@ -164,8 +169,11 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             tx.observeRecentCategories(),
         ) { sources, lastAt, status, unread, categories -> CaptureBits(sources, lastAt, status, unread, categories) }
 
-        combine(totals, lists, capture, notices()) { t, (recent, budgets, count), bits, notice ->
+        val daily = tx.observeVisibleBetween(month.start, month.end).map { dailyTotals(month, it) }
+
+        combine(totals, lists, capture, notices(), daily) { t, (recent, budgets, count), bits, notice, days ->
             buildState(month, t.spent, t.categoryTotals, t.excluded, recent, budgets, count, bits).copy(
+                daily = days,
                 transfers = t.transfers,
                 captureIssueSince = bits.status.issueSince.takeIf { bits.status.overall == CaptureStatus.DISCONNECTED },
                 notice = notice,
@@ -200,6 +208,16 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
         }
     }
 
+    private fun dailyTotals(month: MonthRange, payments: List<TransactionEntity>): List<Long> {
+        val calendar = Calendar.getInstance().apply { timeInMillis = month.start }
+        val totals = LongArray(calendar.getActualMaximum(Calendar.DAY_OF_MONTH))
+        payments.filter { it.status == TxnStatus.CONFIRMED && !it.isTransfer && it.direction == Direction.DEBIT }.forEach {
+            calendar.timeInMillis = it.occurredAt
+            totals[calendar.get(Calendar.DAY_OF_MONTH) - 1] += it.amountMinor
+        }
+        return totals.toList()
+    }
+
     private fun dayLabel(millis: Long) = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(millis))
 
     private fun buildState(
@@ -230,7 +248,7 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
             daysInMonth = daysInMonth,
             excluded = excluded,
             categories = topCategories(categoryTotals, spent, budgets),
-            breakdown = breakdown(categoryTotals, spent, budgets),
+            breakdown = breakdown(categoryTotals, budgets),
             recent = recent.map { it.toRowData(sourceById, now) },
             captureStatus = capture.status.overall,
             lastCaptureAt = capture.lastAt,
@@ -243,23 +261,21 @@ class HomeViewModel(private val app: HisaabApplication) : ViewModel() {
         )
     }
 
-    private fun breakdown(totals: List<CategoryTotal>, spent: Long, budgets: List<BudgetEntity>): List<CategoryBar> {
-        val overall = budgets.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor
-        return capCategories(totals).map { (name, amount, grouped) ->
+    private fun breakdown(totals: List<CategoryTotal>, budgets: List<BudgetEntity>): List<CategoryBar> =
+        capCategories(totals).map { (name, amount, grouped) ->
             // A grouped "Other" row mixes several categories, so it has no single budget to show or edit.
             val own = if (grouped) null else budgets.firstOrNull { it.category == name }?.amountMinor
-            val over = if (grouped) null else BudgetStatus.overBy(amount, own, spent, overall)
-            CategoryBar(name, amount, !grouped && BudgetStatus.isNearLimit(amount, own, spent, overall) && over == null, own, over, grouped)
+            // Only the category's own budget counts here: the monthly budget has its own line on the spending card.
+            val over = BudgetStatus.overBy(amount, own, 0, null)
+            CategoryBar(name, amount, over == null && BudgetStatus.isNearLimit(amount, own, 0, null), own, over, grouped)
         }
-    }
 
     /** At most five categories plus Other (IR11); everything else is on Insights. Missing categories count as Other. */
     private fun topCategories(totals: List<CategoryTotal>, spent: Long, budgets: List<BudgetEntity>): List<CategoryRowData> {
-        val overall = budgets.firstOrNull { it.category == BudgetEntity.OVERALL }?.amountMinor
         return capCategories(totals).map { (name, amount, grouped) ->
             val own = if (grouped) null else budgets.firstOrNull { it.category == name }?.amountMinor
-            val over = if (grouped) null else BudgetStatus.overBy(amount, own, spent, overall)
-            CategoryRowData(name, amount, if (spent > 0) amount.toFloat() / spent else 0f, !grouped && BudgetStatus.isNearLimit(amount, own, spent, overall) && over == null, over)
+            val over = BudgetStatus.overBy(amount, own, 0, null)
+            CategoryRowData(name, amount, if (spent > 0) amount.toFloat() / spent else 0f, over == null && BudgetStatus.isNearLimit(amount, own, 0, null), over)
         }
     }
 

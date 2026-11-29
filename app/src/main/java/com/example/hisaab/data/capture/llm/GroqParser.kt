@@ -223,7 +223,7 @@ class GroqParser(
             return value.takeIf { it.length >= 2 && !it.equals("null", ignoreCase = true) }
         }
 
-        private suspend fun httpPost(apiKey: String, body: String): String? = withContext(Dispatchers.IO) {
+        internal suspend fun httpPost(apiKey: String, body: String): String? = withContext(Dispatchers.IO) {
             runCatching {
                 val connection = URL(ENDPOINT).openConnection() as HttpURLConnection
                 try {

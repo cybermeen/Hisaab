@@ -1,6 +1,7 @@
 package com.example.hisaab
 
-import com.example.hisaab.ui.theme.BarDark
+import android.graphics.Color
+import com.example.hisaab.ui.theme.ScreenBackground
 import androidx.compose.ui.graphics.toArgb
 import androidx.activity.SystemBarStyle
 import android.content.Intent
@@ -29,8 +30,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The bottom bar is dark teal, so the system navigation bar behind it is dark too (older phones paint a light scrim otherwise).
-        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.dark(BarDark.toArgb()))
+        // The app is light all the way down. Phones too old for dark navigation icons get a dark strip instead.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(ScreenBackground.toArgb(), Color.BLACK),
+        )
         openTarget = intent?.getStringExtra(EXTRA_OPEN)
         val app = application as HisaabApplication
         setContent {

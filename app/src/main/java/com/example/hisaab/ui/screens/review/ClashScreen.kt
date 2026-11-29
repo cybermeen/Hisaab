@@ -79,29 +79,29 @@ fun ClashScreen(groupId: String, onBack: () -> Unit, vm: ClashViewModel = appVie
             return@ScreenColumn
         }
         val isTransfer = group.map { it.direction }.distinct().size > 1
-        InfoBox(whyLinked(group, sources) + " Neither is counted until you decide.")
+        InfoBox(whyLinked(group, sources))
         Spacer(Modifier.height(12.dp))
         group.forEach { txn ->
-            Card(border = true, modifier = Modifier.padding(bottom = 10.dp)) {
-                TransactionRow(txn.toRowData(sources))
+            Card(modifier = Modifier.padding(bottom = 12.dp)) {
+                TransactionRow(txn.toRowData(sources, judging = true))
                 // The facts needed to decide, side by side for every candidate (S15).
                 Text(
                     "${if (txn.direction == com.example.hisaab.data.model.Direction.DEBIT) "Money out" else "Money in"} · " +
-                        "${exactTime(txn.occurredAt)} · ${txn.txnId}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                        exactTime(txn.occurredAt),
+                    style = MaterialTheme.typography.bodySmall,
                     color = InkMuted,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 )
             }
         }
         Text(
-            "Merging keeps one record and links the other to it. Nothing is deleted.",
+            "Merging keeps one. Nothing is deleted.",
             style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(vertical = 8.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton(if (isTransfer) "It's one transfer: merge" else "It's one payment: merge", { vm.merge(group) })
             SecondaryButton("Two separate payments", { vm.keepBoth(group) })
-            DangerButton("Neither is mine", { vm.notMine(group) }, soft = true)
+            DangerButton("Neither is mine", { vm.notMine(group) })
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -112,8 +112,7 @@ private fun whyLinked(group: List<TransactionEntity>, sources: Map<String, Sourc
     val names = group.map { sources[it.sourceId]?.displayName ?: it.sourceId }.distinct()
     val seconds = ((group.maxOf { it.occurredAt } - group.minOf { it.occurredAt }) / 1000).coerceAtLeast(0)
     val gap = if (seconds < 120) "$seconds seconds apart" else "${seconds / 60} minutes apart"
-    return "Linked because the same amount, ${com.example.hisaab.util.Money.format(group.first().amountMinor)}, arrived from " +
-        "${names.joinToString(" and ")}, $gap."
+    return "Same amount, ${com.example.hisaab.util.Money.format(group.first().amountMinor)}, from ${names.joinToString(" and ")}, $gap."
 }
 
 private fun exactTime(millis: Long): String =

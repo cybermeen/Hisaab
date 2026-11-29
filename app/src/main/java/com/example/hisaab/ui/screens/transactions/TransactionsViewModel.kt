@@ -29,7 +29,7 @@ import java.util.Date
 import java.util.Locale
 
 enum class StatusFilter(val label: String) {
-    ALL("All"), SPENDING("Spending"), INCOME("Income"), TRANSFERS("Own accounts"), REVIEW("Needs review")
+    ALL("All"), SPENDING("Spending"), INCOME("Money in"), TRANSFERS("Own accounts"), REVIEW("To check")
 }
 
 data class Filters(
@@ -91,8 +91,8 @@ class TransactionsViewModel(private val app: HisaabApplication) : ViewModel() {
             // S9: pull to refresh reports what it found, including when nothing was new or reading failed.
             app.undo.show(
                 added.fold(
-                    onSuccess = { n -> if (n == 0) "Up to date · no new bank messages" else "$n new transaction${if (n == 1) "" else "s"} added" },
-                    onFailure = { "Couldn't check your messages. Try again from Capture health." },
+                    onSuccess = { n -> if (n == 0) "Up to date · no new bank messages" else "$n new payment${if (n == 1) "" else "s"} added" },
+                    onFailure = { "Couldn't check your messages. Try again from Settings." },
                 ),
             )
         }
@@ -107,7 +107,8 @@ class TransactionsViewModel(private val app: HisaabApplication) : ViewModel() {
             DayGroup(
                 label = dayLabel(day, now),
                 subtotalMinor = items.filter { it.status == TxnStatus.CONFIRMED && !it.isTransfer }.sumOf(::signed),
-                rows = items.map { it.toRowData(byId, now) },
+                // The day heading gives the date, so the rows give only the time.
+                rows = items.map { it.toRowData(byId, now, dated = false) },
             )
         }
         return TransactionsUiState(

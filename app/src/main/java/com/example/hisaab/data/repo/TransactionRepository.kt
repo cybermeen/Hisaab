@@ -24,7 +24,11 @@ data class UndoToken(
 )
 
 /** One expense to add: what was spent, on what, and when. The category may still be unknown. */
-data class NewExpense(val amountMinor: Long, val category: String?, val note: String, val occurredAt: Long, val merchant: String? = null)
+data class NewExpense(
+    val amountMinor: Long, val category: String?, val note: String, val occurredAt: Long, val merchant: String? = null,
+    /** Where it was paid from, when it differs from the rest of the batch. */
+    val sourceId: String? = null,
+)
 
 /** Every change a user can make to transactions. Each one is recorded in the edit history (FR11). */
 class TransactionRepository(
@@ -72,7 +76,7 @@ class TransactionRepository(
 
     /** Saves several spoken expenses at once; one Undo removes all of them. */
     suspend fun addManualBatch(entries: List<NewExpense>, sourceId: String): UndoToken {
-        val ids = entries.map { addManual(it.amountMinor, it.category, it.note, it.occurredAt, sourceId, it.merchant).first.txnId }
+        val ids = entries.map { addManual(it.amountMinor, it.category, it.note, it.occurredAt, it.sourceId ?: sourceId, it.merchant).first.txnId }
         return UndoToken(restore = { ids.forEach { tx.delete(it) } })
     }
 

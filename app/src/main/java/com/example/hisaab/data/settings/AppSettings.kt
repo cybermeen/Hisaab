@@ -131,6 +131,16 @@ class AppSettings(context: Context) {
         _dismissedNotices.value = updated
     }
 
+    private val _tourSeen = MutableStateFlow(prefs.getBoolean(KEY_TOUR, false))
+
+    /** Whether the first-time tips on Home have been shown or skipped. Settings can show them again. */
+    val tourSeen: StateFlow<Boolean> = _tourSeen.asStateFlow()
+
+    fun setTourSeen(seen: Boolean) {
+        prefs.edit().putBoolean(KEY_TOUR, seen).apply()
+        _tourSeen.value = seen
+    }
+
     /** Wipes every preference. Used by "Delete all data". */
     fun resetAll() {
         prefs.edit().clear().apply()
@@ -143,6 +153,7 @@ class AppSettings(context: Context) {
         _aiReader.value = false
         _readPastMessages.value = false
         _readNewSenders.value = true
+        _tourSeen.value = false
     }
 
     private companion object {
@@ -159,5 +170,6 @@ class AppSettings(context: Context) {
         const val KEY_READ_PAST = "read_past_messages"
         const val KEY_CAPTURE_FROM = "capture_from"
         const val KEY_NEW_SENDERS = "read_new_senders"
+        const val KEY_TOUR = "tour_seen"
     }
 }

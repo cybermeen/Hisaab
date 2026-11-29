@@ -46,14 +46,14 @@ import com.example.hisaab.ui.components.Card
 import com.example.hisaab.ui.components.CategoryPicker
 import com.example.hisaab.ui.components.DangerButton
 import com.example.hisaab.ui.components.HisaabTopBar
-import com.example.hisaab.ui.components.InfoBox
 import com.example.hisaab.ui.components.PrimaryButton
 import com.example.hisaab.ui.components.SecondaryButton
 import com.example.hisaab.ui.components.TransactionRow
 import com.example.hisaab.ui.components.categoryStyle
 import com.example.hisaab.ui.components.formatMoney
 import com.example.hisaab.ui.components.toRowData
-import com.example.hisaab.ui.theme.GreenSoft
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.example.hisaab.ui.theme.GreenText
 import com.example.hisaab.ui.theme.InkMuted
 import com.example.hisaab.ui.theme.Teal
@@ -71,25 +71,23 @@ fun ReviewScreen(
     // Categories picked on the cards, kept here so that a swipe confirms the same choice as the button.
     val picks = remember { mutableStateMapOf<String, String>() }
     Column(Modifier.fillMaxSize()) {
-        HisaabTopBar("Needs review", onBack)
+        HisaabTopBar("To check", onBack)
         if (state.items.isEmpty() && !state.loading) {
             Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Icon(Icons.Outlined.Check, null, tint = GreenText, modifier = Modifier.size(36.dp))
-                Text("Nothing to review", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+                Text("All checked", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
                 Text("Everything is counted.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
             }
             return@Column
         }
-        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
-                InfoBox(
-                    "${state.items.size} items, ${formatMoney(state.totalMinor)}, are not counted until reviewed.",
-                )
+                Text("${formatMoney(state.totalMinor)} is not counted until you check it.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
             }
             // Grouped as the spec asks: things the parser was unsure about, then possible duplicates (S14).
             val (duplicates, unclear) = state.items.partition { it.status == TxnStatus.POSSIBLE_DUPLICATE }
             if (unclear.isNotEmpty()) {
-                item(key = "h-unclear") { GroupHeader("To check", "${unclear.size} · swipe right to confirm") }
+                item(key = "h-unclear") { GroupHeader("Unsure", "${unclear.size} · swipe right to confirm") }
                 items(unclear, key = { it.txnId }) { txn ->
                     SwipeToConfirm(txn, onConfirm = { vm.confirm(txn, picks[txn.txnId]) }) { ReviewCard(txn, state, vm, picks, onEdit, onCompare) }
                 }
@@ -105,7 +103,7 @@ fun ReviewScreen(
 @Composable
 private fun GroupHeader(title: String, caption: String) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
         Text(caption, style = MaterialTheme.typography.bodySmall, color = InkMuted)
     }
 }
@@ -129,12 +127,12 @@ private fun SwipeToConfirm(txn: TransactionEntity, onConfirm: () -> Unit, conten
         backgroundContent = {
             // Drawn only while the card is being dragged, so it never peeks out behind a resting card.
             if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Row(
-                Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(GreenSoft).padding(horizontal = 20.dp),
+                Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(TealTint).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Outlined.Check, null, tint = GreenText)
-                Text("Confirm", color = GreenText, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Outlined.Check, null, tint = Teal)
+                Text("Confirm", color = Teal, fontWeight = FontWeight.SemiBold)
             }
         },
     ) { content() }
@@ -155,12 +153,12 @@ private fun ReviewCard(
     val suggested = txn.reviewReason == ReviewReason.CATEGORY_GUESSED
     val needsCategory = txn.category == null && picked == null
     Card {
-        TransactionRow(txn.toRowData(state.sources))
+        TransactionRow(txn.toRowData(state.sources, judging = true))
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(txn.reviewReason?.hint ?: "Check this before it is counted.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             if (isDuplicate) {
                 PrimaryButton("Compare", { onCompare(txn.groupId ?: txn.txnId) })
-                DangerButton("Not mine", { vm.notMine(txn) }, soft = true)
+                DangerButton("Not mine", { vm.notMine(txn) })
             } else {
                 if (txn.category == null || suggested) {
                     Text(if (suggested) "Category" else "Choose a category", style = MaterialTheme.typography.labelMedium, color = InkMuted)
@@ -169,7 +167,7 @@ private fun ReviewCard(
                 PrimaryButton("Confirm", { vm.confirm(txn, picked) }, enabled = !needsCategory)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryButton("Edit", { onEdit(txn.txnId) }, Modifier.weight(1f))
-                    DangerButton("Not mine", { vm.notMine(txn) }, Modifier.weight(1f), soft = true)
+                    DangerButton("Not mine", { vm.notMine(txn) }, Modifier.weight(1f))
                 }
             }
         }

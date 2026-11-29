@@ -1,20 +1,20 @@
 package com.example.hisaab.ui.theme
 
+import com.example.hisaab.ui.components.ProvideBackdrop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-// The Figma designs only specify a light theme, so there is no dark scheme
-// and no dynamic (wallpaper-based) colour.
+// A light theme only, and no dynamic (wallpaper-based) colour, so the few colours used keep their meaning.
 private val LightColorScheme = lightColorScheme(
     primary = Teal,
     onPrimary = Surface,
     primaryContainer = TealTint,
     onPrimaryContainer = Teal,
-    secondary = Berry,
+    secondary = Ink,
     onSecondary = Surface,
-    secondaryContainer = BerryTint,
-    onSecondaryContainer = Berry,
+    secondaryContainer = TealTint,
+    onSecondaryContainer = Teal,
     tertiary = Amber,
     tertiaryContainer = AmberTint,
     onTertiaryContainer = Amber,
@@ -22,10 +22,15 @@ private val LightColorScheme = lightColorScheme(
     onBackground = Ink,
     surface = Surface,
     onSurface = Ink,
+    surfaceVariant = Fill,
     onSurfaceVariant = InkMuted,
+    surfaceContainer = Surface,
+    surfaceContainerHigh = Surface,
+    surfaceContainerHighest = Fill,
+    surfaceContainerLow = Surface,
     outline = InkFaint,
-    outlineVariant = Outline,
-    error = Berry,
+    outlineVariant = Hairline,
+    error = RedText,
 )
 
 @Composable
@@ -33,6 +38,6 @@ fun HisaabTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = LightColorScheme,
         typography = Typography,
-        content = content
+        content = { ProvideBackdrop(content) }
     )
 }

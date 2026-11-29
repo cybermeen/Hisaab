@@ -1,31 +1,38 @@
 package com.example.hisaab.ui.screens.transactions
 
+import com.example.hisaab.ui.components.categoryStyle
+import com.example.hisaab.ui.components.GlassMenuItem
+import com.example.hisaab.ui.components.GlassMenu
+import com.example.hisaab.ui.theme.Teal
+import com.example.hisaab.data.model.SourceType
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,29 +41,36 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hisaab.data.model.Categories
 import com.example.hisaab.ui.appViewModel
-import com.example.hisaab.ui.components.ActionBanner
-import com.example.hisaab.ui.components.FilterPill
-import com.example.hisaab.ui.components.MonthPickerDialog
-import com.example.hisaab.ui.components.monthLabelShort
 import com.example.hisaab.ui.components.Card
+import com.example.hisaab.ui.components.FilterPill
+import com.example.hisaab.ui.components.GlassScreen
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.components.HisaabTopBar
+import com.example.hisaab.ui.components.IconTile
+import com.example.hisaab.ui.components.LocalBottomInset
 import com.example.hisaab.ui.components.MonthPickerButton
+import com.example.hisaab.ui.components.RowDivider
+import com.example.hisaab.ui.components.ScreenPadding
+import com.example.hisaab.ui.components.SecondaryButton
+import com.example.hisaab.ui.components.SettingsButton
+import com.example.hisaab.ui.components.SmallButton
+import com.example.hisaab.ui.components.ToCheckCard
 import com.example.hisaab.ui.components.TransactionRow
 import com.example.hisaab.ui.components.formatMoney
 import com.example.hisaab.ui.theme.InkMuted
-import com.example.hisaab.ui.theme.Teal
-import com.example.hisaab.ui.theme.TealTint
 
-/** S9: every transaction of a month, filterable, with day subtotals. */
+/** Activity: search first, then the month's payments, one card per day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsScreen(
+    onSettings: () -> Unit,
     onTransactionClick: (String) -> Unit,
     onReviewClick: () -> Unit,
     onAddClick: () -> Unit,
@@ -67,79 +81,102 @@ fun TransactionsScreen(
     val f = state.filters
 
     var query by rememberSaveable { mutableStateOf(f.query) }
+    fun clear() {
+        query = ""
+        vm.setQuery("")
+        vm.clearFilters()
+    }
 
-    Column(Modifier.fillMaxSize()) {
-        HisaabTopBar("Transactions", null)
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            // Typing lives here, not in the view model: the filtered list arrives a moment later and would
-            // otherwise reset the cursor to the start after each letter.
-            HisaabTextField(
-                value = query,
-                onValueChange = { query = it; vm.setQuery(it) },
-                placeholder = "Search transactions",
-                leading = Icons.Outlined.Search,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        var monthOpen by remember { mutableStateOf(false) }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterPill(monthLabelShort(f.month), { monthOpen = true }, Modifier.weight(1.1f))
-            FilterDropdown(
-                label = f.sourceId?.let { id -> state.sources.firstOrNull { it.id == id }?.displayName } ?: "Source",
-                options = listOf("All sources") + state.sources.map { it.displayName },
-                modifier = Modifier.weight(1f),
-            ) { vm.setSource(if (it == 0) null else state.sources[it - 1].id) }
-            FilterDropdown(f.category ?: "Category", listOf("All categories") + Categories.all, Modifier.weight(1f)) {
-                vm.setCategory(if (it == 0) null else Categories.all[it - 1])
-            }
-        }
-        if (monthOpen) MonthPickerDialog(f.month, onDismiss = { monthOpen = false }, onPick = { monthOpen = false; vm.setMonth(it) })
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
+    GlassScreen(topBar = {
+      Column {
+        HisaabTopBar("Activity", null, trailing = { SettingsButton(onSettings) })
+        // Typing lives here, not in the view model: the filtered list arrives a moment later and would
+        // otherwise reset the cursor to the start after each letter.
+        HisaabTextField(
+            value = query,
+            onValueChange = { query = it; vm.setQuery(it) },
+            placeholder = "Search payments",
+            leading = Icons.Outlined.Search,
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = ""; vm.setQuery("") }) { Icon(Icons.Outlined.Close, "Clear search") }
+                    TypeFilter(f.status, vm::setStatus)
+                }
+            },
+            filled = false,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(StatusFilter.entries.toList()) { s ->
-                val label = if (s == StatusFilter.REVIEW && state.needsReviewCount > 0) "${s.label} (${state.needsReviewCount})" else s.label
-                FilterChip(
-                    selected = f.status == s,
-                    onClick = { vm.setStatus(s) },
-                    label = { Text(label) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TealTint, selectedLabelColor = Teal),
+            MonthPickerButton(f.month, vm::setMonth, Modifier.weight(1.15f))
+            FilterDropdown(
+                label = f.sourceId?.let { id -> state.sources.firstOrNull { it.id == id }?.displayName } ?: "Source",
+                active = f.sourceId != null,
+                options = listOf("All sources") + state.sources.map { it.displayName },
+                icons = listOf(Icons.Outlined.Layers) + state.sources.map { sourceIcon(it.type) },
+                selected = state.sources.indexOfFirst { it.id == f.sourceId } + 1,
+                modifier = Modifier.weight(1f),
+            ) { vm.setSource(if (it == 0) null else state.sources[it - 1].id) }
+            FilterDropdown(
+                label = f.category ?: "Category",
+                active = f.category != null,
+                options = listOf("All categories") + Categories.all,
+                icons = listOf(Icons.Outlined.Layers) + Categories.all.map { categoryStyle(it).icon },
+                selected = Categories.all.indexOf(f.category) + 1,
+                modifier = Modifier.weight(1.15f),
+            ) { vm.setCategory(if (it == 0) null else Categories.all[it - 1]) }
+        }
+        val narrowed = f.sourceId != null || f.category != null || f.status != StatusFilter.ALL
+        if (narrowed) {
+            Row(Modifier.fillMaxWidth().padding(start = ScreenPadding + 4.dp, end = ScreenPadding, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (f.status == StatusFilter.ALL) "Filtered" else "Showing: ${f.status.label}",
+                    style = MaterialTheme.typography.labelLarge, color = InkMuted, modifier = Modifier.weight(1f),
                 )
+                SmallButton("Clear", ::clear, primary = false)
             }
         }
-        Spacer(Modifier.height(4.dp))
-
-        PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
-            LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
-                item {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Counted this month", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.weight(1f))
-                        Text(formatMoney(state.countedMinor), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+      }
+    }) { top ->
+        val pull = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing, onRefresh = vm::refresh, state = pull, modifier = Modifier.fillMaxSize(),
+            indicator = { PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter).padding(top = top)) },
+        ) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = top, bottom = 24.dp + LocalBottomInset.current),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (state.needsReviewCount > 0) item(key = "check") {
+                    ToCheckCard(state.needsReviewCount, state.needsReviewMinor, onReviewClick, Modifier.padding(top = 2.dp))
+                }
+                if (!state.monthIsEmpty) item(key = "total") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Spent this month", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.weight(1f))
+                        Text(formatMoney(state.countedMinor), style = MaterialTheme.typography.titleMedium)
                     }
-                    if (state.needsReviewCount > 0) {
-                        Spacer(Modifier.height(4.dp))
-                        ActionBanner("${state.needsReviewCount} to review · ${formatMoney(state.needsReviewMinor)} not counted", onReviewClick)
-                    }
-                    Spacer(Modifier.height(4.dp))
                 }
                 when {
                     state.monthIsEmpty && !state.loading -> item {
-                        Empty("No transactions in ${state.monthLabel}", "Captured payments and cash you add will appear here.", "Add a cash expense", onAddClick)
+                        Empty(Icons.AutoMirrored.Outlined.ReceiptLong, "No payments in ${state.monthLabel}", "Add cash expense", onAddClick)
                     }
-                    state.noMatches -> item {
-                        Empty("Nothing matches", "Try a different word or clear the filters.", "Clear filters") { query = ""; vm.clearFilters() }
-                    }
-                    else -> state.groups.forEach { group ->
-                        item(key = "h" + group.label) {
-                            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(group.label, style = MaterialTheme.typography.labelLarge, color = InkMuted, modifier = Modifier.weight(1f))
+                    state.noMatches -> item { Empty(Icons.Outlined.SearchOff, "Nothing matches", "Clear filters", ::clear) }
+                    else -> items(state.groups, key = { it.label }) { group ->
+                        Column {
+                            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(group.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
                                 Text(formatMoney(group.subtotalMinor), style = MaterialTheme.typography.labelLarge, color = InkMuted)
                             }
+                            Card {
+                                group.rows.forEachIndexed { i, row ->
+                                    if (i > 0) RowDivider()
+                                    TransactionRow(row, onClick = { onTransactionClick(row.txnId) })
+                                }
+                            }
                         }
-                        items(group.rows, key = { it.txnId }) { row -> TransactionRow(row, onClick = { onTransactionClick(row.txnId) }) }
                     }
                 }
             }
@@ -148,21 +185,57 @@ fun TransactionsScreen(
 }
 
 @Composable
-private fun FilterDropdown(label: String, options: List<String>, modifier: Modifier, onPick: (Int) -> Unit) {
+private fun FilterDropdown(
+    label: String,
+    active: Boolean,
+    options: List<String>,
+    icons: List<ImageVector>,
+    selected: Int,
+    modifier: Modifier = Modifier,
+    onPick: (Int) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
-    Column(modifier) {
-        FilterPill(label, { open = true }, Modifier.fillMaxWidth())
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEachIndexed { i, o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(i) }) }
+    Box(modifier) {
+        FilterPill(label, { open = true }, Modifier.fillMaxWidth(), active = active)
+        GlassMenu(open, { open = false }) {
+            options.forEachIndexed { i, option ->
+                GlassMenuItem(option, { open = false; onPick(i) }, icons[i], selected = i == selected)
+            }
         }
     }
 }
 
+/** Which kind of payment to list: all, spending, money in, own accounts or the ones to check. */
 @Composable
-private fun Empty(title: String, body: String, action: String, onAction: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun TypeFilter(status: StatusFilter, onPick: (StatusFilter) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Outlined.Tune, "Filter by type", tint = if (status == StatusFilter.ALL) InkMuted else Teal)
+        }
+        GlassMenu(open, { open = false }) {
+            StatusFilter.entries.forEach { option ->
+                GlassMenuItem(if (option == StatusFilter.ALL) "All types" else option.label, { open = false; onPick(option) }, selected = option == status)
+            }
+        }
+    }
+}
+
+private fun sourceIcon(type: SourceType) = when (type) {
+    SourceType.BANK -> Icons.Outlined.AccountBalance
+    SourceType.CASH -> Icons.Outlined.Payments
+    else -> Icons.Outlined.AccountBalanceWallet
+}
+
+@Composable
+private fun Empty(icon: ImageVector, title: String, action: String, onAction: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 40.dp, start = 24.dp, end = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        IconTile(icon, size = 80.dp, background = MaterialTheme.colorScheme.surface)
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(body, style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(vertical = 8.dp))
-        TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) { Text(action, color = Teal) }
+        SecondaryButton(action, onAction)
     }
 }

@@ -8,6 +8,9 @@ import com.example.hisaab.data.capture.CaptureProcessor
 import com.example.hisaab.data.capture.OwnAccounts
 import com.example.hisaab.data.capture.SmartParser
 import com.example.hisaab.data.capture.llm.GroqParser
+import com.example.hisaab.data.voice.GroqVoiceParser
+import com.example.hisaab.data.voice.VoiceDraft
+import com.example.hisaab.data.voice.VoiceParser
 import com.example.hisaab.data.categorize.RuleBasedCategorizer
 import com.example.hisaab.data.db.HisaabDatabase
 import com.example.hisaab.data.repo.TransactionRepository
@@ -46,6 +49,14 @@ class HisaabApplication : Application() {
         val groq = GroqParser(BuildConfig.GROQ_API_KEY, GroqParser.modelsFor(BuildConfig.GROQ_MODEL), ownerNames)
         SmartParser { text, source -> if (settings.aiReader.value) groq.parse(text, source) else null }
     }
+    private val voiceReader: GroqVoiceParser? by lazy {
+        if (!aiReaderAvailable) null else GroqVoiceParser(BuildConfig.GROQ_API_KEY, GroqParser.modelsFor(BuildConfig.GROQ_MODEL), ownerNames)
+    }
+
+    /** The expenses in a spoken or typed sentence: corrected by Groq while AI help is on, otherwise (or if that fails) read on the phone. */
+    suspend fun readExpenses(text: String): List<VoiceDraft> =
+        (if (settings.aiReader.value) voiceReader?.parse(text) else null) ?: VoiceParser.parse(text)
+
     private val captureProcessor by lazy {
         CaptureProcessor(database, repository, categorizer, isCapturePaused = { settings.capturePaused.value }, smartParser = smartParser, ownerNames = ownerNames)
     }

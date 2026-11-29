@@ -55,15 +55,22 @@ class UiFlowTest {
         app.database.clearAllTables()
         DemoData.seedIfEmpty(app.database)
         app.settings.setOnboardingComplete(true)
+        app.settings.setTourSeen(true)
+        app.settings.setAiReader(false)
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
     @After
     fun tearDown() { scenario?.close() }
 
+    private fun openSettings() {
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.waitForIdle()
+    }
+
     private fun openEntry() {
-        rule.onNodeWithContentDescription("Add a cash expense").performClick()
-        rule.onNodeWithText("Type").performClick()
+        rule.onNodeWithContentDescription("Add an expense").performClick()
+        rule.onNodeWithContentDescription("Filter by type").performClick()
         rule.waitForIdle()
     }
 
@@ -97,15 +104,15 @@ class UiFlowTest {
     fun speakingOrTypingSeveralExpensesAddsThemTogetherAndUndoRemovesThemAll() {
         val existing = runBlocking { app.database.transactionDao().getAll() }.map { it.txnId }.toSet()
         val before = existing.size
-        rule.onNodeWithContentDescription("Add a cash expense").performClick()
+        rule.onNodeWithContentDescription("Add an expense").performClick()
         rule.onNodeWithText("Speak").performClick()
-        rule.onNodeWithText("Say amount and item", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Say it like this").assertIsDisplayed()
         rule.onNodeWithText("Type instead").performClick()
         // One expense per line: Enter is the separator, no need to say "next".
         rule.onNodeWithContentDescription("Type your expenses").performTextInput("500, Imtiaz, Shopping\n300, Careem, Transport\n450, Zxq Traders")
         rule.onNodeWithText("Read it").performScrollTo().performClick()
-        rule.onNodeWithText("3 expenses heard").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("without a category", substring = true).performScrollTo().assertIsDisplayed()
+        sees("3 expenses")
+        rule.onNodeWithText("What was it for?").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Save 3 expenses").performScrollTo().performClick()
         rule.waitUntil(5_000) { runBlocking { app.database.transactionDao().count() } == before + 3 }
         val added = runBlocking { app.database.transactionDao().getAll() }.filter { it.txnId !in existing }
@@ -156,20 +163,21 @@ class UiFlowTest {
 
     @Test
     fun budgetScreenSavesOverallAndCategoryBudgetsAndShowsUnallocated() {
-        rule.onNodeWithText("Insights").performClick()
         val month = Months.containing(System.currentTimeMillis()).key
         runBlocking { app.database.budgetDao().delete(month, BudgetEntity.OVERALL) }
-        rule.onNodeWithText("Tap to set a budget").performClick()
-        rule.onNodeWithText("Monthly budget").assertIsDisplayed()
+        sees("Monthly budget")
+        rule.onNodeWithText("Monthly budget").performScrollTo().performClick()
+        sees("Spending limit for")
+        rule.onNodeWithText("Limits by category").performScrollTo().performClick()
 
         val fields = rule.onAllNodes(hasSetTextAction())
-        fields[0].performTextClearance()
+        fields[0].performScrollTo().performTextClearance()
         fields[0].performTextInput("30000")
         for (i in 1..8) fields[i].performScrollTo().performTextClearance()
-        fields[1].performTextInput("9000")
-        rule.onNodeWithText("Unallocated: Rs 21,000", substring = true).performScrollTo().assertIsDisplayed()
+        fields[1].performScrollTo().performTextInput("9000")
+        rule.onNodeWithText("not given to a category", substring = true).performScrollTo().assertTextContains("21,000", substring = true)
         fields[2].performScrollTo().performTextInput("40000")
-        rule.onNodeWithText("Over-allocated", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("more than the overall limit", substring = true).performScrollTo().assertIsDisplayed()
         fields[2].performTextClearance()
         rule.onNodeWithText("Save budget").performScrollTo().performClick()
         rule.waitForIdle()
@@ -185,7 +193,8 @@ class UiFlowTest {
 
     @Test
     fun tappingACategoryBarOnHomeOffersItsBudget() {
-        rule.onNodeWithText("Where your money went").performScrollTo().assertIsDisplayed()
+        sees("By category")
+        rule.onNodeWithText("By category").performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText("Food").onLast().performScrollTo().performClick()
         rule.onNodeWithText("Food budget").assertIsDisplayed()
         rule.onNode(hasSetTextAction()).performTextClearance()
@@ -198,7 +207,7 @@ class UiFlowTest {
     }
 
     @Test
-    fun insightsShowChartPieAndDetectedPatterns() {
+    fun insightsShowTheChartCategoriesAndDetectedPatterns() {
         // A spike needs four earlier weeks to compare with, so add them relative to today instead of relying on the demo ledger's dates.
         val now = System.currentTimeMillis()
         fun entertainment(daysAgo: Int, rupees: Long) = TransactionEntity(
@@ -208,17 +217,62 @@ class UiFlowTest {
         )
         runBlocking { app.database.transactionDao().insertAll(listOf(entertainment(1, 4000), entertainment(10, 400), entertainment(20, 400))) }
         rule.onNodeWithText("Insights").performClick()
-        rule.onNodeWithText("Daily spending", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("Where your money went").performScrollTo().assertIsDisplayed()
+        sees("Tap a bar to see its payments")
+        rule.onNodeWithText("Categories").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("All ", substring = true).performScrollTo().performClick()
         rule.onAllNodesWithText("New recurring payment detected").onFirst().performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText("spiked last week", substring = true).onFirst().performScrollTo().assertIsDisplayed()
     }
 
     @Test
+    fun theChartCanShowLongerTimesAndTheEarlierMonth() {
+        rule.onNodeWithText("Insights").performClick()
+        sees("Tap a bar to see its payments")
+        val lastMonth = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.getDefault())
+            .format(java.util.Date(Months.containing(System.currentTimeMillis()).start - 86_400_000L))
+        rule.onNodeWithContentDescription("Earlier").performClick()
+        sees(lastMonth)
+        rule.onNodeWithText("Year").performClick()
+        sees(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString())
+        rule.onNodeWithText("All").performClick()
+        sees("All time")
+        rule.onNodeWithText("Custom").performClick()
+        sees("From ")
+    }
+
+    @Test
+    fun tappingACategoryOnInsightsListsItsPayments() {
+        rule.onNodeWithText("Insights").performClick()
+        sees("Categories")
+        rule.onAllNodesWithText("Food").onFirst().performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Shown").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun activitySearchFindsAPayment() {
+        val now = System.currentTimeMillis()
+        runBlocking {
+            app.database.transactionDao().insert(
+                TransactionEntity(
+                    txnId = "txn_find1", amountMinor = 12_300, direction = Direction.DEBIT, occurredAt = now - 60_000, merchant = "Zxq Chaye",
+                    category = "Food", sourceId = "cash", channel = Channel.MANUAL, status = TxnStatus.CONFIRMED, createdAt = now, updatedAt = now,
+                )
+            )
+        }
+        rule.onNodeWithText("Activity").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("zxq cha")
+        sees("Zxq Chaye")
+        rule.onNode(hasSetTextAction()).performTextClearance()
+        rule.onNode(hasSetTextAction()).performTextInput("nothing like this")
+        sees("Nothing matches")
+    }
+
+    @Test
     fun reviewShowsFullCategoryTilesWithoutTruncation() {
         runBlocking { app.database.transactionDao().getAll() }
-        rule.onNodeWithText("review", substring = true).performClick()
-        rule.onNodeWithText("Needs review").assertIsDisplayed()
+        tap("To check")
+        sees("is not counted until you check it")
         // Every main category label is present in full on the first review card that needs one.
         listOf("Food", "Transport", "Bills", "Shopping", "More").forEach {
             rule.onAllNodesWithText(it).onFirst().assertExists()
@@ -226,10 +280,9 @@ class UiFlowTest {
     }
 
     @Test
-    fun reviewBannerStatesTheExcludedAmount() {
-        // The banner sits just under the total card (the Phase 2 log places it above; see the differences note).
-        rule.onNodeWithText("TOTAL SPENT").assertIsDisplayed()
-        rule.onNodeWithText("review ·", substring = true).assertIsDisplayed()
+    fun homeStatesTheAmountStillToCheck() {
+        sees("To check")
+        rule.onNodeWithContentDescription("Total spent", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Rs 2,400.00 not counted", substring = true).assertIsDisplayed()
     }
 
@@ -252,12 +305,15 @@ class UiFlowTest {
     }
 
     @Test
-    fun bottomNavigationReachesEveryTab() {
-        listOf("Transactions", "Insights", "Settings", "Home").forEach {
+    fun bottomNavigationReachesEveryTabAndTheGearOpensSettings() {
+        listOf("Activity", "Insights", "Home").forEach {
             rule.onNodeWithText(it).performClick()
             rule.waitForIdle()
         }
-        rule.onNodeWithText("Top categories").assertIsDisplayed()
+        openSettings()
+        sees("What Hisaab reads")
+        rule.onNodeWithContentDescription("Back").performClick()
+        sees("Recent")
     }
 
     /** Relaunches the app as a new install, before set-up. */
@@ -278,54 +334,62 @@ class UiFlowTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    /** Home with an empty ledger: its add button is there. */
-    private fun seesHome() = rule.waitUntil(10_000) {
-        rule.onAllNodes(hasContentDescription("Add a cash expense")).fetchSemanticsNodes().isNotEmpty()
+    /** Home after set-up: the first tip shows, and once it is skipped the add button can be used. */
+    private fun skipsTipsAndSeesHome() {
+        sees("Type or speak an expense.")
+        tap("Skip")
+        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("Add an expense")).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(app.settings.tourSeen.value)
     }
 
     @Test
-    fun setUpAsksForSourcesPastMessagesAndTheAiReaderAllOffByDefault() {
+    fun setUpIsThreePicturesAndOnePageWithOptionsOffByDefault() {
         startSetUp()
+        sees("Bank alerts add themselves")
+        tap("Next")
+        sees("Say it, or type it")
+        tap("Next")
+        sees("You check the unsure ones")
         tap("Get started")
-        sees("Use cash only for now")
-        tap("Continue")
-        sees("Which messages?")
-        rule.onNodeWithText("Past messages too").performScrollTo().performClick()
-        assertTrue(app.settings.readPastMessages.value)
-        rule.onNodeWithText("Only new messages").performScrollTo().performClick()
-        assertTrue(!app.settings.readPastMessages.value)
-        tap("Skip")
-        sees("Read wallet alerts")
-        tap("Skip")
-        sees("AI reader (optional)")
+        sees("Read your alerts")
         assertTrue(!app.settings.aiReader.value)
-        tap("Continue")
-        sees("Keep capture running")
-        tap("Skip")
-        sees("Ready for new alerts")
-        tap("Done")
-        seesHome()
+        assertTrue(!app.settings.readPastMessages.value)
+        rule.onNodeWithContentDescription("Read past messages").performScrollTo().performClick()
+        assertTrue(app.settings.readPastMessages.value)
+        tap("Start")
+        skipsTipsAndSeesHome()
         assertTrue(app.settings.onboardingComplete.value)
     }
 
     @Test
-    fun useCashOnlySwitchesEverySourceOffAndFinishesSetUp() {
+    fun cashOnlySwitchesEverySourceOffAndFinishesSetUp() {
         startSetUp()
-        tap("Get started")
-        tap("Use cash only for now")
-        seesHome()
+        tap("Skip")
+        tap("Cash only for now")
+        skipsTipsAndSeesHome()
         val sources = runBlocking { app.database.sourceDao().getAll() }
         assertTrue(sources.filter { it.type != SourceType.CASH }.none { it.enabled })
         assertTrue(!app.settings.readNewSenders.value)
     }
 
     @Test
-    fun settingsOffersBanksPastMessagesAndTheAiReader() {
-        rule.onNodeWithText("Settings").performClick()
-        rule.onNodeWithText("Past messages").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("AI reader").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Banks and wallets").performScrollTo().performClick()
-        sees("Read new bank senders")
+    fun theTipsCanBeSeenAgainFromSettings() {
+        openSettings()
+        rule.onNodeWithText("Show tips again").performScrollTo().performClick()
+        sees("Type or speak an expense.")
+        tap("Next")
+        sees("Payments waiting for your OK.")
+    }
+
+    @Test
+    fun settingsLeadsToBanksPastMessagesAndAiHelp() {
+        openSettings()
+        rule.onNodeWithText("What Hisaab reads").performClick()
+        sees("Past messages")
+        rule.onNodeWithText("New banks").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Privacy and security").performClick()
+        sees("AI help")
     }
 
     @Test
@@ -345,7 +409,7 @@ class UiFlowTest {
                 )
             )
         }
-        rule.onNodeWithText("review ·", substring = true).performClick()
+        tap("To check")
         sees("Check category")
         rule.onAllNodesWithText("Shopping").onFirst().performScrollTo().performClick()
         rule.onNodeWithText("Confirm").performScrollTo().performClick()
@@ -374,9 +438,10 @@ class UiFlowTest {
     @Test
     fun changingTheCategoryThroughEditOffersARule() {
         insertCaptured("txn_edit1", null, "Other")
-        rule.onNodeWithText("Transactions").performClick()
+        rule.onNodeWithText("Activity").performClick()
         tap("Zxq Cafe")
-        tap("Edit")
+        sees("History and details")
+        rule.onNodeWithContentDescription("Edit").performClick()
         rule.onNodeWithText("Food").performScrollTo().performClick()
         rule.onNodeWithText("Save").performClick()
         answerRuleAndExpect("Food")
@@ -385,31 +450,31 @@ class UiFlowTest {
     @Test
     fun confirmingASuggestedCategoryOffersARule() {
         insertCaptured("txn_guess2", ReviewReason.CATEGORY_GUESSED, "Food")
-        rule.onNodeWithText("review ·", substring = true).performClick()
+        tap("To check")
         sees("Check category")
         rule.onNodeWithText("Confirm").performScrollTo().performClick()
         answerRuleAndExpect("Food")
     }
 
     @Test
-    fun deleteAllDataIsAtTheEndOfSettingsAndNotInThePrivacyCentre() {
-        rule.onNodeWithText("Settings").performClick()
-        rule.onNodeWithText("Privacy Centre").performScrollTo().performClick()
-        sees("What we never read")
+    fun deleteAllDataIsAtTheEndOfSettingsAndNotUnderPrivacy() {
+        openSettings()
+        rule.onNodeWithText("Privacy and security").performClick()
+        sees("Never read")
         assertTrue(rule.onAllNodesWithText("Delete all data").fetchSemanticsNodes().isEmpty())
-        assertTrue(rule.onAllNodesWithText("Pause capture").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("Delete all data").performScrollTo().performClick()
         sees("Type DELETE to confirm")
         rule.onNodeWithText("Enter DELETE").performTextInput("DELETE")
         rule.onAllNodesWithText("Delete all data")[1].performClick()
-        sees("Get started")
+        sees("Bank alerts add themselves")
         assertTrue(!app.settings.onboardingComplete.value)
     }
 
     @Test
-    fun settingsDeveloperToolsAreVisibleInDebugBuilds() {
-        rule.onNodeWithText("Settings").performClick()
+    fun settingsDeveloperToolsAreAvailableInDebugBuilds() {
+        openSettings()
+        rule.onNodeWithText("Developer tools").performScrollTo().performClick()
         rule.onNodeWithText("Add test sources").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Show paisa").performScrollTo().assertIsDisplayed()
     }

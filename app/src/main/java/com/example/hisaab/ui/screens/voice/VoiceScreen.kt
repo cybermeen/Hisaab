@@ -1,17 +1,7 @@
 package com.example.hisaab.ui.screens.voice
 
-import java.text.SimpleDateFormat
-import java.util.TimeZone
-import java.util.Locale
-import java.util.Date
-import java.util.Calendar
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.TextButton
+import com.example.hisaab.ui.components.GlassMenuItem
+import com.example.hisaab.ui.components.GlassMenu
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,10 +9,17 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,66 +31,101 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hisaab.data.model.Categories
+import com.example.hisaab.data.model.SourceEntity
+import com.example.hisaab.data.model.SourceType
+import com.example.hisaab.data.voice.VoiceParser
 import com.example.hisaab.ui.appViewModel
 import com.example.hisaab.ui.components.Card
+import com.example.hisaab.ui.components.DayDialog
 import com.example.hisaab.ui.components.HisaabTextField
 import com.example.hisaab.ui.components.HisaabTopBar
+import com.example.hisaab.ui.components.IconTile
 import com.example.hisaab.ui.components.InfoBox
 import com.example.hisaab.ui.components.PrimaryButton
+import com.example.hisaab.ui.components.RoundButton
 import com.example.hisaab.ui.components.ScreenColumn
 import com.example.hisaab.ui.components.SecondaryButton
+import com.example.hisaab.ui.components.TimeWheelDialog
 import com.example.hisaab.ui.components.categoryStyle
+import com.example.hisaab.ui.components.clockText
+import com.example.hisaab.ui.components.formatMoney
+import com.example.hisaab.ui.components.raised
+import com.example.hisaab.ui.components.withTime
+import com.example.hisaab.ui.theme.Amber
+import com.example.hisaab.ui.theme.AmberTint
+import com.example.hisaab.ui.theme.Fill
 import com.example.hisaab.ui.theme.InkMuted
-import com.example.hisaab.ui.theme.PanelBlue
 import com.example.hisaab.ui.theme.RedText
 import com.example.hisaab.ui.theme.Teal
-import com.example.hisaab.ui.theme.TealTint
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-/** Speak or type several cash expenses at once. Each one is checked here before anything is saved. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+/** Say one sentence about what you spent; each expense appears as a card, and only what is missing is asked for. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = appViewModel { _, app -> VoiceViewModel(app) }) {
+fun VoiceScreen(
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+    /** Opens the ordinary form, starting with whatever was understood. */
+    onType: (amount: Long?, place: String?) -> Unit,
+    vm: VoiceViewModel = appViewModel { _, app -> VoiceViewModel(app) },
+) {
     val context = LocalContext.current
     var permissionBlocked by remember { mutableStateOf(false) }
+    val sources by vm.sources.collectAsStateWithLifecycle()
 
     val listener = remember {
         SpeechListener(
             context,
-            onHeard = { vm.partial = it },
+            onHeard = { vm.partial = it; vm.lastPartial = it },
             onFinished = { text ->
                 vm.listening = false
                 vm.partial = ""
@@ -128,282 +160,239 @@ fun VoiceScreen(onDone: () -> Unit, onBack: () -> Unit, vm: VoiceViewModel = app
 
     LaunchedEffect(vm.saved) { if (vm.saved) onDone() }
 
-    var showTips by rememberSaveable { mutableStateOf(false) }
     var showTyping by rememberSaveable { mutableStateOf(false) }
     // Keeps the Read it button on screen, above the keyboard, as the typed lines grow.
-    val readIt = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val readIt = remember { BringIntoViewRequester() }
     LaunchedEffect(vm.typed.length, showTyping) { if (showTyping) readIt.bringIntoView() }
 
     ScreenColumn(Modifier.imePadding(), topBar = { HisaabTopBar("Add by voice", onBack) }) {
-        Text("Say what you spent", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
-        Step(1, "Tap the mic, speak, then tap Done.")
-        Spacer(Modifier.height(8.dp))
-        Step(2, "Say amount and item. Say “next” between expenses.")
-        Spacer(Modifier.height(10.dp))
-        Text("For example:", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-        Text(
-            "“500 petrol, next, 800 Imtiaz”",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            "You can add “yesterday” or “at 8 pm”.",
-            style = MaterialTheme.typography.bodySmall,
-            color = InkMuted,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        TextButton(onClick = { showTips = !showTips }, contentPadding = PaddingValues(0.dp)) {
-            Text(if (showTips) "Hide tips" else "More tips", color = Teal)
-        }
-        if (showTips) {
-            Tips()
-            Spacer(Modifier.height(8.dp))
-        }
-        Spacer(Modifier.height(12.dp))
-
-        MicButton(vm.listening, ::onMicTap)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (vm.listening) "Listening… tap Done when you have finished" else "Tap the microphone to start",
-            style = MaterialTheme.typography.bodyMedium,
-            color = InkMuted,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        if (vm.partial.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text("“${vm.partial}”", style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        if (vm.listening) {
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton("Done", { listener.finish() }, Modifier.fillMaxWidth())
-        }
-        vm.message?.let {
-            Spacer(Modifier.height(12.dp))
-            InfoBox(it, tint = RedText, background = Color(0xFFFCE4E8))
-        }
-        if (permissionBlocked) {
-            Spacer(Modifier.height(8.dp))
-            SecondaryButton("Open Settings to allow the microphone", {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-            }, Modifier.fillMaxWidth())
-        }
-
-        Spacer(Modifier.height(8.dp))
-        TextButton(onClick = { showTyping = !showTyping }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (showTyping) "Hide typing" else "Type instead", color = Teal)
-        }
-        if (showTyping) {
-            Text("One per line: amount, then item. Example: 500, petrol", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-            Spacer(Modifier.height(8.dp))
-            HisaabTextField(
-                value = vm.typed,
-                onValueChange = { vm.typed = it },
-                placeholder = "Type your expenses here",
-                singleLine = false,
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Type your expenses" },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-            )
-            Spacer(Modifier.height(8.dp))
-            PrimaryButton("Read it", { vm.addText(vm.typed); vm.typed = "" }, Modifier.fillMaxWidth().bringIntoViewRequester(readIt), enabled = vm.typed.isNotBlank())
-        }
-
         if (vm.rows.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
             Text(
-                "${vm.rows.size} ${if (vm.rows.size == 1) "expense" else "expenses"} heard",
+                "${vm.rows.size} ${if (vm.rows.size == 1) "expense" else "expenses"}",
                 style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(bottom = 10.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite },
             )
-            Text("Check each one before saving.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-            Spacer(Modifier.height(8.dp))
             vm.rows.forEach { row ->
-                DraftCard(row, onRemove = { vm.remove(row) })
-                Spacer(Modifier.height(10.dp))
-            }
-            if (vm.missingCategory > 0) {
-                InfoBox(
-                    "${vm.missingCategory} without a category. Pick one, or choose later in Review.",
-                )
+                DraftCard(row, sources, onRemove = { vm.remove(row) })
                 Spacer(Modifier.height(10.dp))
             }
             PrimaryButton(
                 "Save ${vm.rows.size} ${if (vm.rows.size == 1) "expense" else "expenses"}",
                 { vm.save() },
-                Modifier.fillMaxWidth(),
-                enabled = vm.allAmountsValid,
+                enabled = vm.allAmountsValid && !vm.tidying,
+                icon = Icons.Outlined.Check,
             )
-            if (!vm.allAmountsValid) Text("Every expense needs an amount above zero.", style = MaterialTheme.typography.bodySmall, color = RedText, modifier = Modifier.padding(top = 6.dp))
+            if (vm.missingAmount > 0) Text("Add the missing amount to save.", style = MaterialTheme.typography.bodySmall, color = RedText, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(20.dp))
+        } else if (!vm.listening && !vm.tidying) {
             Spacer(Modifier.height(8.dp))
-            SecondaryButton("Start over", { vm.startOver() }, Modifier.fillMaxWidth())
+            Example()
+            Spacer(Modifier.height(28.dp))
+        } else Spacer(Modifier.height(28.dp))
+
+        // What to do right now, in one line that changes as the words come in.
+        val prompt = when {
+            vm.listening && vm.partial.isBlank() -> "Say the amount, then what for"
+            vm.listening && VoiceParser.parse(vm.partial).none { it.amountMinor > 0 } -> "Now say the amount"
+            vm.listening -> "Say the next one, or tap Done"
+            vm.tidying -> "Tidying…"
+            vm.rows.isNotEmpty() -> "Tap to add more"
+            else -> "Tap and speak"
+        }
+        Text(
+            prompt, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (vm.tidying) CircularProgressIndicator(Modifier.size(56.dp), color = Teal)
+            else MicButton(vm.listening, small = vm.rows.isNotEmpty() && !vm.listening, onClick = ::onMicTap)
+        }
+        if (vm.partial.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Text("“${vm.partial}”", style = MaterialTheme.typography.titleLarge, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        }
+        if (vm.listening) {
+            Spacer(Modifier.height(16.dp))
+            PrimaryButton("Done", { listener.finish() })
+        }
+        vm.message?.let {
+            Spacer(Modifier.height(14.dp))
+            InfoBox(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, tint = Amber, background = AmberTint)
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Fill in a form instead", { vm.understoodSoFar().let { (amount, place) -> onType(amount, place) } })
+        }
+        if (permissionBlocked) {
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Allow the microphone", {
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            })
+        }
+
+        if (!vm.listening) {
+            Spacer(Modifier.height(10.dp))
+            TextButton(onClick = { showTyping = !showTyping }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(if (showTyping) "Hide typing" else "Type instead", color = Teal)
+            }
+            if (showTyping) {
+                HisaabTextField(
+                    value = vm.typed,
+                    onValueChange = { vm.typed = it },
+                    placeholder = "450 lunch, 200 rickshaw",
+                    singleLine = false,
+                    filled = false,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Type your expenses" },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                )
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton("Read it", { vm.addText(vm.typed); vm.typed = "" }, Modifier.bringIntoViewRequester(readIt), enabled = vm.typed.isNotBlank())
+            }
         }
         Spacer(Modifier.height(28.dp))
     }
 }
 
-@Composable
-private fun Tips() {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Step(1, "Amounts: “1,200” or “twelve hundred”.")
-        Step(2, "Known shops and items choose the category.")
-        Step(3, "Or say it: “500 Zaitoon category food”.")
-        Step(4, "Earlier days: “yesterday”, “Monday”.")
-        Step(5, "Edit anything before saving.")
-        Text(
-            "Your phone's speech service (usually Google) turns audio into text. Only the text is kept.",
-            style = MaterialTheme.typography.bodySmall,
-            color = InkMuted,
-        )
-    }
-}
+private val examples = listOf("450 lunch, 200 rickshaw", "800 petrol yesterday", "1,200 at Imtiaz")
 
+/** A sentence to copy, changing every few seconds. */
 @Composable
-private fun Step(number: Int, text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(26.dp).clip(CircleShape).background(TealTint), contentAlignment = Alignment.Center) {
-            Text(number.toString(), style = MaterialTheme.typography.labelLarge, color = Teal, fontWeight = FontWeight.Bold)
-        }
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun MicButton(listening: Boolean, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .size(96.dp)
-                .clip(CircleShape)
-                .background(if (listening) RedText else Teal)
-                .clickable(role = Role.Button, onClickLabel = if (listening) "Stop listening" else "Start listening", onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(if (listening) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+private fun Example() {
+    val phase by rememberInfiniteTransition(label = "example").animateFloat(
+        0f, examples.size.toFloat(), infiniteRepeatable(tween(examples.size * 3500, easing = LinearEasing), RepeatMode.Restart), label = "which",
+    )
+    Column(
+        Modifier.fillMaxWidth().raised().padding(vertical = 22.dp, horizontal = 16.dp).semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Say it like this", style = MaterialTheme.typography.labelLarge, color = InkMuted)
+        Crossfade(phase.toInt().coerceIn(0, examples.lastIndex), label = "sentence") {
+            Text("“${examples[it]}”", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun DraftCard(row: DraftRow, onRemove: () -> Unit) {
-    Card(border = true) {
+private fun MicButton(listening: Boolean, small: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(if (small) 72.dp else 112.dp)
+            .clip(CircleShape)
+            .background(if (listening) RedText else Teal)
+            .clickable(role = Role.Button, onClickLabel = if (listening) "Stop listening" else "Start listening", onClick = onClick)
+            .semantics { contentDescription = if (listening) "Stop listening" else "Microphone" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (listening) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (small) 34.dp else 52.dp))
+    }
+}
+
+/** One heard expense. Closed it reads as a payment; open, every part can be changed. */
+@Composable
+private fun DraftCard(row: DraftRow, sources: List<SourceEntity>, onRemove: () -> Unit) {
+    // Decided once, so the box does not disappear while the amount is still being typed.
+    val askAmount = remember(row.id) { row.amountMinor == null }
+    val title = row.merchant.ifBlank { row.note }.ifBlank { "Expense" }
+    Card {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HisaabTextField(
-                    value = row.merchant,
-                    onValueChange = { row.merchant = it },
-                    placeholder = "Where? (optional)",
-                    modifier = Modifier.weight(1f).semantics { contentDescription = "Where the money was spent" },
-                )
-                IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Filled.Close, contentDescription = "Remove this expense")
+                IconTile(categoryStyle(row.category).icon)
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(row.amountMinor?.let { formatMoney(it) } ?: "Amount missing", style = MaterialTheme.typography.titleMedium, color = if (row.amountMinor == null) RedText else Teal)
+                    val from = sources.firstOrNull { it.id == row.sourceId && it.type != SourceType.CASH }?.let { " · ${it.displayName}" }.orEmpty()
+                    Text("${row.category ?: "No category"} · ${dayText(row.occurredAt)}, ${clockText(row.occurredAt)}$from", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                 }
+                RoundButton(if (row.open) Icons.Outlined.Check else Icons.Outlined.Edit, if (row.open) "Finish changing $title" else "Change $title", { row.open = !row.open })
+                RoundButton(Icons.Outlined.Close, "Remove $title", onRemove)
             }
-            HisaabTextField(
-                value = row.note,
-                onValueChange = { row.note = it },
-                placeholder = "Note (optional)",
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "A note about this expense" },
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (askAmount || row.open) {
                 HisaabTextField(
                     value = row.amountText,
                     onValueChange = { row.amountText = it.filter { c -> c.isDigit() || c == '.' } },
-                    placeholder = "Amount",
-                    leading = null,
+                    placeholder = "How much?",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.width(116.dp).semantics { contentDescription = "Amount in rupees" },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Amount in rupees" },
                 )
-                CategoryMenu(row, Modifier.weight(1f))
             }
-            DateLine(row)
+            if (row.category == null && !row.open) {
+                Text("What was it for?", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Categories.all.forEach { c -> Chip(categoryStyle(c).icon, c, "Choose $c") { row.category = c } }
+                }
+            }
+            if (row.open) Details(row, sources)
         }
     }
 }
 
 @Composable
-private fun CategoryMenu(row: DraftRow, modifier: Modifier) {
-    var open by remember { mutableStateOf(false) }
-    val chosen = row.category
-    val style = categoryStyle(chosen)
-    Box(modifier) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (chosen == null) Color(0xFFFFF1D6) else PanelBlue)
-                .clickable(role = Role.DropdownList, onClickLabel = "Choose a category") { open = true }
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (chosen != null) Icon(style.icon, null, tint = style.color, modifier = Modifier.size(20.dp))
-            Text(chosen ?: "Choose category", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
-            Icon(Icons.Filled.KeyboardArrowDown, null, tint = InkMuted)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+private fun Details(row: DraftRow, sources: List<SourceEntity>) {
+    var categoryOpen by remember { mutableStateOf(false) }
+    var sourceOpen by remember { mutableStateOf(false) }
+    var pickDay by remember { mutableStateOf(false) }
+    var pickTime by remember { mutableStateOf(false) }
+    HisaabTextField(
+        value = row.merchant,
+        onValueChange = { row.merchant = it },
+        placeholder = "Paid to (optional)",
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Where the money was spent" },
+    )
+    HisaabTextField(
+        value = row.note,
+        onValueChange = { row.note = it },
+        placeholder = "Note (optional)",
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "A note about this expense" },
+    )
+    Box {
+        Chip(categoryStyle(row.category).icon, row.category ?: "Choose category", "Change the category", Icons.Outlined.KeyboardArrowDown) { categoryOpen = true }
+        GlassMenu(categoryOpen, { categoryOpen = false }) {
             Categories.all.forEach { c ->
-                val s = categoryStyle(c)
-                DropdownMenuItem(
-                    text = { Text(c) },
-                    leadingIcon = { Icon(s.icon, null, tint = s.color) },
-                    onClick = { row.category = c; open = false },
-                )
+                GlassMenuItem(c, { row.category = c; categoryOpen = false }, categoryStyle(c).icon, selected = c == row.category)
             }
         }
     }
+    Box {
+        val name = sources.firstOrNull { it.id == row.sourceId }?.displayName ?: "Cash"
+        Chip(Icons.Outlined.AccountBalanceWallet, "Paid from: $name", "Change where it was paid from", Icons.Outlined.KeyboardArrowDown) { sourceOpen = true }
+        GlassMenu(sourceOpen, { sourceOpen = false }) {
+            sources.forEach { s -> GlassMenuItem(s.displayName, { row.sourceId = s.id; sourceOpen = false }, selected = s.id == row.sourceId) }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip(Icons.Outlined.CalendarToday, dayText(row.occurredAt), "Change the day") { pickDay = true }
+        Chip(Icons.Outlined.Schedule, clockText(row.occurredAt), "Change the time") { pickTime = true }
+    }
+    if (pickDay) DayDialog(row.occurredAt, onDismiss = { pickDay = false }) { row.occurredAt = minOf(it, System.currentTimeMillis()); pickDay = false }
+    if (pickTime) TimeWheelDialog(row.occurredAt, onDismiss = { pickTime = false }) { hour, minute ->
+        row.occurredAt = minOf(withTime(row.occurredAt, hour, minute), System.currentTimeMillis())
+        pickTime = false
+    }
 }
 
-
-/** When the expense happened, always shown so a spoken day or time is visibly understood. Tap to change the day. */
 @Composable
-private fun DateLine(row: DraftRow) {
-    var picking by remember { mutableStateOf(false) }
+private fun Chip(icon: ImageVector, text: String, action: String, trailing: ImageVector? = null, onClick: () -> Unit) {
     Row(
-        Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClickLabel = "Change the day") { picking = true }
-            .padding(vertical = 6.dp),
+        Modifier.heightIn(min = 48.dp).clip(CircleShape).background(Fill)
+            .clickable(role = Role.Button, onClickLabel = action, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Filled.CalendarMonth, null, tint = Teal, modifier = Modifier.size(18.dp))
-        Text(whenLabel(row.occurredAt), style = MaterialTheme.typography.bodyMedium)
-        Text("Change", style = MaterialTheme.typography.labelLarge, color = Teal)
-    }
-    if (picking) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = row.occurredAt)
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { picked ->
-                        val keep = Calendar.getInstance().apply { timeInMillis = row.occurredAt }
-                        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = picked }
-                        val result = Calendar.getInstance().apply {
-                            set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH), keep.get(Calendar.HOUR_OF_DAY), keep.get(Calendar.MINUTE), 0)
-                        }
-                        row.occurredAt = minOf(result.timeInMillis, System.currentTimeMillis())
-                    }
-                    picking = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
-        ) { DatePicker(state = state) }
+        Icon(icon, null, modifier = Modifier.size(18.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        if (trailing != null) { Spacer(Modifier.width(0.dp)); Icon(trailing, null, tint = InkMuted) }
     }
 }
 
-/** "Today, 8:30 pm", "Yesterday, 1:00 pm" or "Sat 24 Oct, 8:30 pm". */
-private fun whenLabel(millis: Long, now: Long = System.currentTimeMillis()): String {
+/** "Today", "Yesterday" or "Sat 24 Oct". */
+private fun dayText(millis: Long, now: Long = System.currentTimeMillis()): String {
     fun day(ms: Long) = Calendar.getInstance().apply {
         timeInMillis = ms
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
-    val apart = Math.round((day(now) - day(millis)) / (24.0 * 60 * 60 * 1000)).toInt()
-    val dayText = when (apart) {
+    return when (Math.round((day(now) - day(millis)) / (24.0 * 60 * 60 * 1000)).toInt()) {
         0 -> "Today"
         1 -> "Yesterday"
         else -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(millis))
     }
-    return dayText + ", " + SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(millis))
 }

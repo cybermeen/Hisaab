@@ -1,25 +1,16 @@
 package com.example.hisaab.ui.screens.onboarding
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.ComponentActivity
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import com.example.hisaab.ui.screens.sources.SourceSwitches
-import com.example.hisaab.ui.theme.FieldBorder
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,623 +19,254 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.QuestionMark
 import androidx.compose.material.icons.outlined.Sms
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.hisaab.data.capture.CaptureMonitor
-import com.example.hisaab.data.model.SourceType
-import androidx.activity.ComponentActivity
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.hisaab.HisaabApplication
-import com.example.hisaab.ui.components.AppIcons
+import com.example.hisaab.data.model.SourceType
 import com.example.hisaab.ui.components.Card
-import com.example.hisaab.ui.components.InfoBox
-import com.example.hisaab.ui.components.PillKind
+import com.example.hisaab.ui.components.HisaabSwitch
+import com.example.hisaab.ui.components.HisaabTopBar
+import com.example.hisaab.ui.components.IconTile
+import com.example.hisaab.ui.components.ListRow
 import com.example.hisaab.ui.components.PrimaryButton
+import com.example.hisaab.ui.components.RowDivider
 import com.example.hisaab.ui.components.ScreenPadding
-import com.example.hisaab.ui.components.SecondaryButton
-import com.example.hisaab.ui.components.StatusPill
-import com.example.hisaab.ui.components.TransactionRow
-import com.example.hisaab.ui.components.formatMoney
-import com.example.hisaab.ui.components.toRowData
+import com.example.hisaab.ui.components.raised
+import com.example.hisaab.ui.screens.reads.NotificationAccessRow
+import com.example.hisaab.ui.screens.reads.SmsAccessRow
+import com.example.hisaab.ui.screens.reads.findActivity
+import com.example.hisaab.ui.theme.Amber
 import com.example.hisaab.ui.theme.AmberTint
-import com.example.hisaab.ui.theme.GreenSoft
-import com.example.hisaab.ui.theme.GreenText
 import com.example.hisaab.ui.theme.InkMuted
-import com.example.hisaab.ui.theme.InkNavy
-import com.example.hisaab.ui.theme.PanelBlue
 import com.example.hisaab.ui.theme.Teal
 import com.example.hisaab.ui.theme.TealTint
 import com.example.hisaab.ui.theme.TrackGrey
+import kotlinx.coroutines.launch
 
-private const val TOTAL_STEPS = 7
+// ---------------------------------------------------------------- Welcome: three short moving pictures
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
+private data class DemoPage(val title: String, val spoken: String)
 
-private fun Context.openAppInfo() = startActivity(
-    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+private val demoPages = listOf(
+    DemoPage("Bank alerts add themselves", "A bank message turns into a payment in your list."),
+    DemoPage("Say it, or type it", "Press the plus button and say 450 lunch. It becomes a payment."),
+    DemoPage("You check the unsure ones", "A payment Hisaab is unsure about waits until you confirm it."),
 )
 
-private fun Context.openNotificationAccess() = startActivity(
-    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-)
-
-/** The frame every onboarding step shares: logo and step label, the progress segments, then the step. */
 @Composable
-private fun OnboardingFrame(
-    step: Int,
-    label: String,
-    onBack: (() -> Unit)?,
-    title: String,
-    subtitle: String?,
-    buttons: @Composable ColumnScope.() -> Unit,
-    eyebrow: String? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (onBack != null) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            }
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.hisaab.R.drawable.ic_logo_wallet), contentDescription = null, modifier = Modifier.size(width = 36.dp, height = 31.dp))
-            Spacer(Modifier.size(8.dp))
-            Text("Hisaab", style = MaterialTheme.typography.titleLarge, color = Teal)
-            Spacer(Modifier.weight(1f))
-            Text(label, style = MaterialTheme.typography.bodySmall, color = InkMuted)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .semantics { contentDescription = "Step $step of $TOTAL_STEPS" },
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            repeat(TOTAL_STEPS) { index ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(if (index < step) Teal else TrackGrey)
-                )
-            }
-        }
-        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Spacer(Modifier.height(12.dp))
-            if (eyebrow != null) Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = InkMuted, modifier = Modifier.padding(bottom = 8.dp))
-            Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
-            if (subtitle != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(16.dp))
-            content()
-            Spacer(Modifier.height(16.dp))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp, top = 8.dp)) { buttons() }
-    }
-}
-
-// ---------------------------------------------------------------- S1 Welcome
-
-@Composable
-fun WelcomeScreen(onGetStarted: () -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
-    var showHow by rememberSaveable { mutableStateOf(false) }
-    // Starting over (for example after "Delete all data") must not show an old selection.
+fun WelcomeScreen(onNext: () -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
+    // Starting over (for example after "Delete all data") saves the built-in sources again.
     LaunchedEffect(Unit) { vm.reload() }
-    OnboardingFrame(
-        step = 1, label = "Welcome · 1/7", onBack = null,
-        title = "Your spending, recorded without typing.",
-        subtitle = "No bank login. No account.",
-        buttons = {
-            PrimaryButton("Get started", onClick = onGetStarted)
-            SecondaryButton("How it works", onClick = { showHow = true })
-        },
-        eyebrow = "LOCAL-FIRST SPENDING TRACKER",
-    ) {
-        Bullet(Icons.Outlined.Sms, "reads your bank SMS and wallet alerts")
-        Bullet(Icons.Outlined.PhoneAndroid, "your records are stored on your phone")
-        Bullet(Icons.Outlined.CheckCircle, "you confirm anything it's unsure about")
-        Spacer(Modifier.height(16.dp))
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("How it works", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Allow access, then check any payment Hisaab is unsure about. Add cash yourself.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Outlined.Shield, null, tint = InkNavy, modifier = Modifier.size(18.dp))
-                Text("Stored on your phone. You choose what is read.", style = MaterialTheme.typography.bodySmall)
-            }
+    val pager = rememberPagerState { demoPages.size }
+    val scope = rememberCoroutineScope()
+    val last = pager.currentPage == demoPages.lastIndex
+
+    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.hisaab.R.drawable.ic_logo_wallet), contentDescription = null, modifier = Modifier.size(width = 36.dp, height = 31.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Hisaab", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = onNext) { Text("Skip", color = Teal) }
         }
-    }
-    if (showHow) {
-        AlertDialog(
-            onDismissRequest = { showHow = false },
-            confirmButton = { TextButton(onClick = { showHow = false }) { Text("Got it") } },
-            title = { Text("How Hisaab works") },
-            text = {
-                Text(
-                    "1. Hisaab reads bank and wallet alerts, never personal messages. You can switch any source off.\n" +
-                        "2. Reading happens on your phone. The optional AI reader also sends alert text to Groq, numbers hidden.\n" +
-                        "3. Payments Hisaab reads fully are recorded. If it is unsure about one (say, its category), it is not counted until you check it.\n" +
-                        "4. You add cash yourself.",
-                )
-            },
-        )
-    }
-}
-
-@Composable
-private fun Bullet(icon: ImageVector, text: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(TealTint), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Teal, modifier = Modifier.size(22.dp))
-        }
-        Text(text, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-// ---------------------------------------------------------------- S2 Banks and wallets
-
-@Composable
-fun ChooseSourcesScreen(onBack: () -> Unit, onNext: () -> Unit, onCashOnly: () -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
-    val sources by vm.sources.collectAsStateWithLifecycle()
-    val readNew by vm.readNewSenders.collectAsStateWithLifecycle()
-    OnboardingFrame(
-        step = 2, label = "Sources · 2/7", onBack = onBack,
-        title = "Banks and wallets",
-        subtitle = "Switch off any you do not want read.",
-        buttons = {
-            PrimaryButton("Continue", onClick = onNext)
-            // Skipping capture entirely still leaves a working app for cash.
-            SecondaryButton("Use cash only for now", onClick = { vm.useCashOnly(onCashOnly) })
-        },
-    ) {
-        SourceSwitches(sources, readNew, vm::setEnabled, vm::setReadNewSenders)
-    }
-}
-
-/** One of a set of choices, shown as a card with a radio button. */
-@Composable
-private fun ChoiceRow(title: String, description: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) TealTint else MaterialTheme.colorScheme.surface)
-            .border(1.dp, if (selected) Teal else FieldBorder, RoundedCornerShape(16.dp))
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = Teal))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-// ---------------------------------------------------------------- S3 SMS permission
-
-@Composable
-fun SmsPermissionScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
-    val context = LocalContext.current
-    val permissions by vm.permissions.collectAsStateWithLifecycle()
-    var blocked by rememberSaveable { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshPermissions() }
-
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        vm.refreshPermissions()
-        val activity = context.findActivity()
-        // Denied without Android offering a retry: either "don't ask again" or the sideload "restricted setting".
-        blocked = !result.values.all { it } && activity != null &&
-            CaptureMonitor.SMS_PERMISSIONS.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
-    }
-    val granted = permissions.smsGranted
-    val sources by vm.sources.collectAsStateWithLifecycle()
-    val readNew by vm.readNewSenders.collectAsStateWithLifecycle()
-    val readPast by vm.readPastMessages.collectAsStateWithLifecycle()
-    val wallets = sources.filter { it.type == SourceType.WALLET && it.enabled }
-
-    OnboardingFrame(
-        step = 3, label = "SMS · 3/7", onBack = onBack,
-        title = "Read bank SMS",
-        subtitle = "Only bank and wallet alerts are read.",
-        buttons = {
-            if (granted) {
-                PrimaryButton("Continue", onClick = onNext)
-                SecondaryButton("Manage access", onClick = { context.openAppInfo() })
-            } else {
-                if (blocked) PrimaryButton("Open app info", onClick = { context.openAppInfo() })
-                else PrimaryButton("Grant", onClick = { launcher.launch(CaptureMonitor.SMS_PERMISSIONS) })
-                SecondaryButton("Skip", onClick = onNext)
-            }
-        },
-    ) {
-        when {
-            granted -> StatusPill("Granted", PillKind.Good)
-            blocked -> StatusPill("Blocked by Android", PillKind.Danger)
-            else -> StatusPill("Not granted", PillKind.Neutral, icon = Icons.Outlined.Block)
-        }
-        Spacer(Modifier.height(12.dp))
-        Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Outlined.Sms, null, tint = InkNavy, modifier = Modifier.size(20.dp))
-                    Text(if (readNew) "Bank senders · found automatically" else "Only the banks you switched on", style = MaterialTheme.typography.titleMedium)
-                }
-                if (wallets.isNotEmpty()) {
-                    Text(
-                        "${wallets.joinToString(", ") { it.displayName }} use notification access next.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkMuted,
-                    )
-                }
-            }
-        }
-        if (blocked) {
-            Spacer(Modifier.height(12.dp))
-            Card(border = true) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Android blocked this permission", style = MaterialTheme.typography.titleMedium)
-                    Text("Apps from outside the Play Store need one more step:", style = MaterialTheme.typography.bodySmall)
-                    listOf(
-                        "Tap Open app info below",
-                        "Tap the ⋮ menu and choose Allow restricted settings",
-                        "Open Permissions, then SMS, then Allow",
-                    ).forEachIndexed { i, step -> NumberedLine(i + 1, step) }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Text("Which messages?", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-        ChoiceRow("Only new messages", "From the moment you allow access.", selected = !readPast) { vm.setReadPastMessages(false) }
-        ChoiceRow(
-            "Past messages too",
-            "Also the last 24 hours, and 6 months for Insights. Read on this phone only.",
-            selected = readPast,
-        ) { vm.setReadPastMessages(true) }
-        Text(
-            "The AI reader is a separate choice, off unless you turn it on.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-        WhatWeDontDo(listOf("No personal chats", "No OTP storage", "No sending messages"))
-        Spacer(Modifier.height(12.dp))
-        if (granted) InfoBox("SMS access allowed. Only bank and wallet alerts are read.", icon = Icons.Outlined.CheckCircle, tint = GreenText, background = GreenSoft)
-        else InfoBox("Android will ask for SMS access. You can skip and add by hand.")
-    }
-}
-
-@Composable
-private fun WhatWeDontDo(items: List<String>) {
-    Text("What we don't do", style = MaterialTheme.typography.titleMedium)
-    Spacer(Modifier.height(6.dp))
-    items.forEach {
-        Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Filled.Remove, null, tint = InkMuted, modifier = Modifier.size(16.dp))
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun NumberedLine(number: Int, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-        Box(Modifier.size(26.dp).clip(CircleShape).background(TealTint), contentAlignment = Alignment.Center) {
-            Text("$number", style = MaterialTheme.typography.labelMedium, color = Teal)
-        }
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-    }
-}
-
-// ---------------------------------------------------------------- S4 Notification access
-
-@Composable
-fun NotificationAccessScreen(onBack: () -> Unit, onNext: () -> Unit, onPrivacy: () -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
-    val context = LocalContext.current
-    val permissions by vm.permissions.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshPermissions() }
-    val granted = permissions.notificationAccessGranted
-    val sources by vm.sources.collectAsStateWithLifecycle()
-    val wallets = sources.filter { it.type == SourceType.WALLET && it.enabled }
-    val walletList = wallets.joinToString(", ") { it.displayName }
-
-    OnboardingFrame(
-        step = 4, label = "Notifications · 4/7", onBack = onBack,
-        title = "Read wallet alerts",
-        subtitle = if (wallets.isEmpty()) "No wallet is switched on, so you can skip this."
-        else "Turn on notification access in Android settings to read wallet alerts.",
-        buttons = {
-            if (granted) {
-                PrimaryButton("Continue", onClick = onNext)
-                SecondaryButton("Manage access", onClick = { context.openNotificationAccess() })
-            } else {
-                PrimaryButton("Grant", onClick = { context.openNotificationAccess() })
-                SecondaryButton("Skip", onClick = onNext)
-            }
-        },
-    ) {
-        if (granted) StatusPill("Granted", PillKind.Good) else StatusPill("Not granted", PillKind.Neutral, icon = Icons.Outlined.Block)
-        Spacer(Modifier.height(12.dp))
-        Card {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.Notifications, null, tint = InkNavy, modifier = Modifier.size(20.dp))
-                Text(wallets.joinToString(" · ") { it.displayName }.ifEmpty { "No wallets" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("${wallets.size} app${if (wallets.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                "Android gives this permission for all notifications. Hisaab reads only ${walletList.ifEmpty { "the wallets you switch on" }} " +
-                    "and discards the rest.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onPrivacy),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+        HorizontalPager(pager, Modifier.weight(1f)) { page ->
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                Icon(Icons.Outlined.Shield, null, tint = InkNavy, modifier = Modifier.size(20.dp))
-                Text("Privacy Centre", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        WhatWeDontDo(listOf("No personal chats or sending messages", "No OTP storage"))
-        Spacer(Modifier.height(12.dp))
-        if (granted) {
-            Text("Access granted. Only wallet alerts are read.", style = MaterialTheme.typography.bodySmall, color = GreenText)
-        } else {
-            Text("Grant opens Android settings. Turn on access for Hisaab.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-            Spacer(Modifier.height(8.dp))
-            InfoBox("Switch greyed out? Open app info, tap ⋮, choose Allow restricted settings, then try again.")
-            Spacer(Modifier.height(8.dp))
-            SecondaryButton("Open app info", onClick = { context.openAppInfo() })
-        }
-    }
-}
-
-// ---------------------------------------------------------------- S5 AI reader
-
-@Composable
-fun AiReaderScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
-    val on by vm.aiReader.collectAsStateWithLifecycle()
-    val available = vm.aiReaderAvailable
-    OnboardingFrame(
-        step = 5, label = "AI reader · 5/7", onBack = onBack,
-        title = "AI reader (optional)",
-        subtitle = "An online service reads unusual alerts better and suggests categories.",
-        buttons = { PrimaryButton("Continue", onClick = onNext) },
-    ) {
-        if (!available) {
-            InfoBox("Not available in this build. Messages are read on this phone.")
-            return@OnboardingFrame
-        }
-        ChoiceRow("Off", "No message text is sent.", selected = !on) { vm.setAiReader(false) }
-        ChoiceRow(
-            "On",
-            "New alerts that mention money are sent to Groq.",
-            selected = on,
-        ) { vm.setAiReader(true) }
-        Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                "Hidden first: account, card, phone and ID numbers, balances, emails, your name.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text("Still sent: amount, wording, shop names, other people's names.", style = MaterialTheme.typography.bodySmall)
-            Text("Never sent: OTPs, passwords, personal messages, past messages.", style = MaterialTheme.typography.bodySmall)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("You can change this in Settings.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-    }
-}
-
-// ---------------------------------------------------------------- S6 Background activity
-
-@Composable
-fun BackgroundActivityScreen(onBack: () -> Unit, onNext: () -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
-    val context = LocalContext.current
-    val permissions by vm.permissions.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshPermissions() }
-    val device = remember { vm.deviceSteps() }
-
-    OnboardingFrame(
-        step = 6, label = "Background · 6/7", onBack = onBack,
-        title = "Keep capture running",
-        subtitle = "Android may stop capture. Allow background activity.",
-        buttons = {
-            PrimaryButton("I've done this", onClick = onNext)
-            SecondaryButton("Skip", onClick = onNext)
-        },
-    ) {
-        if (permissions.batteryUnrestricted) {
-            InfoBox("Background activity is already allowed.", icon = Icons.Outlined.CheckCircle, tint = GreenText, background = GreenSoft)
-        } else {
-            Card {
-                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Outlined.Info, null, tint = InkMuted, modifier = Modifier.size(20.dp))
-                    Text("Not confirmed. Find the setting using the example below.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PanelBlue).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("DEVICE EXAMPLE", style = MaterialTheme.typography.labelSmall, color = InkMuted)
-            Text(device.title, style = MaterialTheme.typography.titleMedium)
-            device.steps.forEachIndexed { i, step -> NumberedLine(i + 1, step) }
-            Text(
-                "Menu names vary by phone${if (device.detected) "" else ". This is an example"}.",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        TextButton(
-            onClick = {
-                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            },
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text("Open battery settings", color = Teal) }
-    }
-}
-
-// ---------------------------------------------------------------- S7 First sync
-
-@Composable
-fun FirstSyncScreen(onBack: () -> Unit, onDone: () -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
-    val sync by vm.sync.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.runFirstSync() }
-    val done = sync as? SyncState.Done
-    val readPast by vm.readPastMessages.collectAsStateWithLifecycle()
-
-    OnboardingFrame(
-        step = 7, label = "Sync · 7/7", onBack = onBack,
-        title = when {
-            done == null -> if (readPast) "Looking for recent alerts…" else "Getting ready…"
-            done.total == 0 -> if (readPast) "Nothing found yet." else "Ready for new alerts"
-            readPast -> "Found ${done.total} transaction${if (done.total == 1) "" else "s"} from the last 24 hours"
-            else -> "Found ${done.total} new transaction${if (done.total == 1) "" else "s"}"
-        },
-        subtitle = if (done != null && done.total == 0) "New alerts will appear on Home." else null,
-        buttons = {
-            if (done != null) {
-                Text(
-                    if (readPast) "Older alerts (6 months) are read for Insights."
-                    else "Only new messages are read.",
-                    style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-                Text("Continue to Home", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.align(Alignment.CenterHorizontally))
-                PrimaryButton("Done", onClick = { vm.finish(); onDone() })
-            }
-        },
-    ) {
-        if (done == null) {
-            Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Teal, modifier = Modifier.semantics { contentDescription = "Looking through recent alerts" })
-            }
-            return@OnboardingFrame
-        }
-        if (done.total > 0) {
-            Card {
-                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Layers, null, tint = InkNavy, modifier = Modifier.size(22.dp))
-                    Column {
-                        done.perSource.entries.chunked(2).forEach { pair ->
-                            Text(
-                                pair.joinToString(" · ") { (id, n) -> summaryLabel(id, n, done) },
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Text("${done.total} in total", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                // The picture is described in one sentence for screen readers; its parts are not read one by one.
+                Box(Modifier.fillMaxWidth().height(300.dp).clearAndSetSemantics { contentDescription = demoPages[page].spoken }, contentAlignment = Alignment.Center) {
+                    when (page) {
+                        0 -> AlertDemo()
+                        1 -> AddDemo()
+                        else -> CheckDemo()
                     }
+                }
+                Spacer(Modifier.height(24.dp))
+                Text(demoPages[page].title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 16.dp).semantics(mergeDescendants = true) { contentDescription = "Picture ${pager.currentPage + 1} of ${demoPages.size}" },
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            repeat(demoPages.size) { Box(Modifier.size(width = if (it == pager.currentPage) 22.dp else 8.dp, height = 8.dp).clip(CircleShape).background(if (it == pager.currentPage) Teal else TrackGrey)) }
+        }
+        PrimaryButton(if (last) "Get started" else "Next", { if (last) onNext() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } })
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** A value that runs from 0 to 1 again and again. With animations switched off it rests at 1, showing the finished picture. */
+@Composable
+private fun demoPhase(): Float {
+    val phase by rememberInfiniteTransition(label = "demo").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Restart), label = "phase",
+    )
+    return phase
+}
+
+/** 0 before [from], then rising to 1 over a short time. */
+private fun appear(phase: Float, from: Float) = ((phase - from) / 0.15f).coerceIn(0f, 1f)
+
+@Composable
+private fun AlertDemo() {
+    val p = demoPhase()
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Bubble(Icons.Outlined.Sms, "HBL: Rs 450 paid at Chai Khana", Modifier.alpha(appear(p, 0.05f)))
+        Icon(Icons.Outlined.KeyboardArrowDown, null, tint = Teal, modifier = Modifier.size(36.dp).alpha(appear(p, 0.3f)))
+        DemoPayment(Icons.Outlined.LocalCafe, "Chai Khana", "Rs 450", Modifier.alpha(appear(p, 0.45f)).scale(0.9f + 0.1f * appear(p, 0.45f)))
+    }
+}
+
+@Composable
+private fun AddDemo() {
+    val p = demoPhase()
+    // The button is pressed first, then the two choices, then the spoken words and the payment they become.
+    val press = if (p < 0.2f) 1f - 0.15f * kotlin.math.sin(p / 0.2f * Math.PI).toFloat() else 1f
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.scale(press).size(72.dp).clip(CircleShape).background(Teal), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(36.dp))
+        }
+        Row(Modifier.alpha(appear(p, 0.2f)), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            IconTile(Icons.Outlined.Mic, size = 56.dp, tint = Teal, background = TealTint)
+            IconTile(Icons.Outlined.Keyboard, size = 56.dp, background = MaterialTheme.colorScheme.surface)
+        }
+        Bubble(Icons.Outlined.Mic, "“450 lunch”", Modifier.alpha(appear(p, 0.4f)))
+        DemoPayment(Icons.Outlined.LocalCafe, "Lunch", "Rs 450", Modifier.alpha(appear(p, 0.6f)))
+    }
+}
+
+@Composable
+private fun CheckDemo() {
+    val p = demoPhase()
+    val checked = appear(p, 0.6f)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            DemoPayment(Icons.Outlined.QuestionMark, "Unsure", "Rs 1,200", Modifier.alpha(1f - checked), AmberTint, Amber)
+            DemoPayment(Icons.Outlined.Check, "Counted", "Rs 1,200", Modifier.alpha(checked), TealTint, Teal)
+        }
+        Box(
+            Modifier.scale(if (p in 0.45f..0.6f) 0.92f else 1f).alpha(appear(p, 0.2f)).clip(CircleShape).background(Teal).padding(horizontal = 28.dp, vertical = 12.dp),
+        ) { Text("Confirm", style = MaterialTheme.typography.titleMedium, color = Color.White) }
+    }
+}
+
+@Composable
+private fun Bubble(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
+    Row(modifier.raised().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(icon, null, tint = InkMuted)
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun DemoPayment(icon: ImageVector, name: String, amount: String, modifier: Modifier, tile: Color? = null, tint: Color? = null) {
+    Row(modifier.width(260.dp).raised().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (tile != null && tint != null) IconTile(icon, tint = tint, background = tile) else IconTile(icon)
+        Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(amount, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+// ---------------------------------------------------------------- Allow: everything on one page
+
+@Composable
+fun AllowScreen(onBack: () -> Unit, onChooseBanks: () -> Unit, onDone: () -> Unit, vm: OnboardingViewModel = onboardingViewModel()) {
+    val permissions by vm.permissions.collectAsStateWithLifecycle()
+    val sources by vm.sources.collectAsStateWithLifecycle()
+    val readPast by vm.readPastMessages.collectAsStateWithLifecycle()
+    val aiReader by vm.aiReader.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshPermissions() }
+
+    Column(Modifier.fillMaxSize()) {
+        HisaabTopBar("Read your alerts", onBack)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding)) {
+            Row(Modifier.padding(bottom = 12.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Lock, null, tint = InkMuted, modifier = Modifier.size(18.dp))
+                Text("Saved only on your phone. Personal messages are never read.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
+            Card {
+                SmsAccessRow(permissions.smsGranted, vm::refreshPermissions)
+                RowDivider()
+                NotificationAccessRow(permissions.notificationAccessGranted)
+            }
+            Spacer(Modifier.height(12.dp))
+            Card {
+                val banks = sources.filter { it.type != SourceType.CASH }
+                ListRow(
+                    Icons.Outlined.AccountBalance, "Banks and wallets",
+                    subtitle = banks.count { it.enabled }.let { on -> if (on == banks.size) "All on" else "$on on" },
+                    onClick = onChooseBanks,
+                )
+                RowDivider()
+                ListRow(Icons.Outlined.History, "Past messages", subtitle = "Add older payments too", trailing = {
+                    HisaabSwitch(readPast, vm::setReadPastMessages, "Read past messages")
+                })
+                if (vm.aiReaderAvailable) {
+                    RowDivider()
+                    // Says what is sent, because turning this on sends text off the phone.
+                    ListRow(Icons.Outlined.AutoAwesome, "AI help", subtitle = "Better reading and voice. Sends text to Groq, numbers hidden.", trailing = {
+                        HisaabSwitch(aiReader, vm::setAiReader, "AI help")
+                    })
                 }
             }
             Spacer(Modifier.height(16.dp))
-            if (done.clear.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${done.clear.size} payment${if (done.clear.size == 1) "" else "s"} recorded", style = MaterialTheme.typography.titleMedium)
-                    Text("Preview · ${minOf(5, done.clear.size)} of ${done.clear.size}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                }
-                Spacer(Modifier.height(8.dp))
-                done.clear.take(5).forEach {
-                    Card(Modifier.padding(bottom = 8.dp)) { TransactionRow(it.toRowData(done.sources)) }
-                }
-            }
-            if (done.needReview.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(AmberTint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${done.needReview.size} need your review", style = MaterialTheme.typography.titleMedium, color = com.example.hisaab.ui.theme.Amber)
-                    done.needReview.take(3).forEach {
-                        Text(
-                            "${done.sources[it.sourceId]?.displayName ?: ""} · ${formatMoney(it.amountMinor)} · ${it.reviewReason?.label?.lowercase() ?: "needs a look"}",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Text("Not included in counted spending until confirmed.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                }
-            }
+        }
+        Column(Modifier.padding(start = ScreenPadding, end = ScreenPadding, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            PrimaryButton("Start", { vm.start(onDone) })
+            TextButton(onClick = { vm.useCashOnly(onDone) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cash only for now", color = Teal) }
         }
     }
 }
 
-private fun summaryLabel(sourceId: String, count: Int, done: SyncState.Done): String {
-    val source = done.sources[sourceId]
-    val name = source?.displayName ?: sourceId
-    return if (source?.type == SourceType.BANK) "$count $name SMS record${if (count == 1) "" else "s"}" else "$count $name alert${if (count == 1) "" else "s"}"
-}
-
-/** One ViewModel for the whole wizard, shared by its steps by tying it to the activity rather than to one step. */
+/** One ViewModel for both set-up pages, tied to the activity so it outlives the move from one to the other. */
 @Composable
 fun onboardingViewModel(): OnboardingViewModel {
     val owner = LocalContext.current.findActivity() as ComponentActivity
