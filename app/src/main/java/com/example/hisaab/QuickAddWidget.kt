@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.room.InvalidationTracker
@@ -57,7 +59,7 @@ class QuickAddWidget : AppWidgetProvider() {
         fun watch(app: HisaabApplication) {
             app.applicationScope.launch {
                 var watching = false
-                combine(app.settings.onboardingComplete, app.settings.appLockEnabled, app.settings.showPaisa) { setUp, _, _ -> setUp }
+                combine(app.settings.onboardingComplete, app.settings.appLockEnabled, app.settings.showPaisa, app.settings.look) { setUp, _, _, _ -> setUp }
                     .collect { setUp ->
                         if (setUp && !watching) {
                             watching = runCatching {
@@ -98,7 +100,20 @@ class QuickAddWidget : AppWidgetProvider() {
             return widgetContent(setUp, locked, name, spent, overall, showPaisa)
         }
 
-        private fun views(context: Context, content: WidgetContent) = RemoteViews(context.packageName, R.layout.widget_quick_add).apply {
+        /** The same look as inside Hisaab: Settings > Appearance, which by default follows the phone. */
+        private fun layout(app: HisaabApplication): Int {
+            val phoneDark = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            return if (app.settings.look.value.isDark(phoneDark)) R.layout.widget_quick_add_dark else R.layout.widget_quick_add
+        }
+
+        private fun views(context: HisaabApplication, content: WidgetContent) = RemoteViews(context.packageName, layout(context)).apply {
+            // Text grows with the phone's font size, but only as far as one row of the home screen holds.
+            val scale = context.resources.configuration.fontScale.coerceAtMost(1.3f)
+            fun size(id: Int, dp: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, dp * scale)
+            size(R.id.widget_label, 12f)
+            size(R.id.widget_amount, 22f)
+            size(R.id.widget_caption, 11f)
+            size(R.id.widget_caption_over, 11f)
             setTextViewText(R.id.widget_label, content.label)
             setTextViewText(R.id.widget_amount, content.amount)
             // Two bars and two captions, so that each keeps the colour of the phone's own light or dark setting.

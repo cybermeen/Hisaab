@@ -2,6 +2,7 @@ package com.example.hisaab
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import com.example.hisaab.data.capture.CaptureEngine
 import com.example.hisaab.data.capture.CaptureMonitor
 import com.example.hisaab.data.capture.CaptureProcessor
@@ -20,6 +21,7 @@ import com.example.hisaab.ui.UndoController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Holds the app's long-lived pieces. Everything is created on first use. */
 class HisaabApplication : Application() {
@@ -66,5 +68,11 @@ class HisaabApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         QuickAddWidget.watch(this)
+    }
+
+    /** The phone switching between light and dark redraws the widget. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applicationScope.launch { QuickAddWidget.refresh(this@HisaabApplication) }
     }
 }
