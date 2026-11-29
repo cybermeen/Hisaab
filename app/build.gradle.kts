@@ -48,6 +48,10 @@ android {
                 storePassword = keys.getProperty("storePassword")
                 keyAlias = keys.getProperty("keyAlias")
                 keyPassword = keys.getProperty("keyPassword")
+                // Sign with every scheme so older installers and online checkers can read the signature too.
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
